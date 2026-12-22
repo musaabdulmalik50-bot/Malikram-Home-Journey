@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Our Home Journey</title>
+<style>
+:root{--bg:#fff;--card:#fff;--ink:#111;--mute:#737373;--line:#e8e8e8;--accent:#e4572e;--ok:#1f9d63;--soft:#f5f5f4}
+@media (prefers-color-scheme:dark){:root{--bg:#0e0e0e;--card:#141414;--ink:#f2f2f2;--mute:#999;--line:#2a2a2a;--accent:#ff7a50;--ok:#4cc98c;--soft:#1a1a1a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,-apple-system,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+main{max-width:980px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 18px 70px}
+h1{font-size:clamp(2.1rem,7vw,4.2rem);line-height:1.02;letter-spacing:-.045em;font-weight:600;margin:42px 0 18px}
+h2{font-size:.74rem;text-transform:uppercase;letter-spacing:.12em;color:var(--mute);font-weight:500;margin:0 0 14px}
+a{color:inherit}
+.mono,.code,.log time,#clock{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.74rem;letter-spacing:.02em}
+.sub{color:var(--mute);font-size:.86rem}.sub a{color:var(--ink)}
+.top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--line);color:var(--mute)}
+.w{display:inline-block;overflow:hidden;vertical-align:top;padding-bottom:.08em;margin-right:.22em}.w i{display:inline-block;font-style:normal}
+.intro{max-width:560px;font-size:1.05rem}
+.more{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s ease,visibility .45s;visibility:hidden}.more>div{overflow:hidden}.more.open{grid-template-rows:1fr;visibility:visible}
+.link{background:none;border:0;padding:0;color:var(--ink);font:inherit;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.tick{overflow:hidden;white-space:nowrap;border-block:1px solid var(--line);padding:10px 0;margin:30px 0}
+.tick div{display:inline-block;animation:run 40s linear infinite}.tick span{margin-right:36px}.tick:hover div{animation-play-state:paused}
+@keyframes run{to{transform:translateX(-50%)}}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px}
+.num{font-size:2.6rem;letter-spacing:-.04em;font-weight:500;line-height:1.1}
+.bar{height:2px;background:var(--line);margin:18px 0}.bar i{display:block;height:100%;background:var(--ok);transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.work{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px;margin:34px 0 10px}
+.tile{margin:0;cursor:zoom-in}.tile div{aspect-ratio:4/3;overflow:hidden;border-radius:6px;background:var(--soft)}
+.tile img{width:100%;height:100%;object-fit:cover;transition:transform .8s cubic-bezier(.2,.8,.2,1)}.tile:hover img{transform:scale(1.07)}
+.tile figcaption{margin-top:6px;color:var(--mute)}
+#lb{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;align-items:center;justify-content:center;z-index:80;cursor:zoom-out;padding:16px}
+#lb.show{display:flex;animation:fade .3s}#lb img{max-width:100%;max-height:100%}
+@keyframes fade{from{opacity:0}}
+nav{display:flex;gap:22px;overflow-x:auto;margin:36px 0 8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+nav button{border:0;border-bottom:2px solid transparent;background:none;color:var(--mute);padding:14px 0 10px;cursor:pointer;white-space:nowrap;font:inherit;transition:color .2s,border-color .3s}
+nav button:hover{color:var(--ink)}nav button.on{color:var(--ink);border-color:var(--ink)}
+.card{padding:22px 0;border-bottom:1px solid var(--line)}
+input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--soft);border:1px solid transparent;border-radius:6px;padding:9px 10px}
+input:focus,select:focus,textarea:focus{outline:0;border-color:var(--ink)}
+textarea{min-height:80px;resize:vertical}
+label{display:block;font-size:.76rem;color:var(--mute);margin:8px 0 4px}
+.btn{background:var(--ink);color:var(--bg);border:1px solid var(--ink);border-radius:999px;padding:8px 16px;cursor:pointer;font:inherit;font-size:.86rem;width:auto;transition:transform .2s,opacity .2s}
+.btn:hover{transform:translateY(-2px)}.btn:active{transform:scale(.96)}
+.btn.g{background:transparent;color:var(--ink);border-color:var(--line)}
+.row{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.step{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line);transition:padding .25s,background .25s}
+.step:hover{padding-inline:8px;background:var(--soft)}
+.code{color:var(--mute);width:38px;flex:none}
+.step input[type=checkbox]{appearance:none;width:22px;height:22px;flex:none;padding:0;border-radius:50%;border:1.5px solid var(--mute);background:transparent;cursor:pointer;display:grid;place-content:center}
+.step input[type=checkbox]:checked{background:var(--ok);border-color:var(--ok)}
+.step input[type=checkbox]:checked::after{content:"✓";color:#fff;font-size:13px;animation:pop .35s}
+@keyframes pop{from{transform:scale(0)}70%{transform:scale(1.5)}}
+.step .n{flex:1}.step.done .n{color:var(--mute);text-decoration:line-through}
+.step input[type=date]{width:142px}
+@media(max-width:560px){.step{display:grid;grid-template-columns:22px 1fr auto;row-gap:6px}.step .code{display:none}.step .n{grid-column:2/4}.step input[type=date]{grid-column:2}}
+.big{font-size:2rem;letter-spacing:-.03em;font-weight:500}
+.gal{display:flex;gap:8px;overflow-x:auto;margin:10px 0}
+.ph{position:relative;flex:none;width:170px;height:120px}.ph img{width:100%;height:100%;object-fit:cover;border-radius:6px}
+.ph button{position:absolute;top:4px;right:4px;border:0;border-radius:50%;width:24px;height:24px;background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
+.add{flex:none;width:170px;height:120px;border:1px dashed var(--line);border-radius:6px;display:flex;align-items:center;justify-content:center;margin:0;cursor:pointer}
+.log{padding:10px 0;border-bottom:1px solid var(--line)}.log time{display:block;color:var(--mute)}
+footer{display:flex;justify-content:space-between;margin-top:40px;color:var(--mute)}
+#toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:999px;font-size:.86rem;opacity:0;pointer-events:none;transition:.4s cubic-bezier(.2,1.4,.4,1);z-index:90;max-width:90%;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.bit{position:fixed;width:7px;height:7px;border-radius:2px;pointer-events:none;z-index:95}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="toast"></div>
+<div id="lb" onclick="this.className=''"><img alt="Enlarged photo"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.0"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// 1. Paste your own values here (Supabase > Project Settings > API Keys).
+// Use the Project URL and the PUBLISHABLE key (sb_publishable_...) or the legacy anon key. Never use a secret or service_role key.
+const SUPABASE_URL = "https://hocgtabtkzgnidaswyoq.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_GF0pBSfGPMuIUtMqhDY21Q_W2oibwXI";
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const STEPS = [["Agree our budget together",1],["Check our credit and savings",1],["Get a mortgage pre-approval",1],["Write our must-haves list",0],["Choose an agent",0],["Start viewing homes",1],["Shortlist favourites",1],["Make an offer",1],["Offer accepted",1],["Appoint a solicitor: Birchall Blackburn Law",1],["Send the adviser the full property postcode",0],["Tell the adviser when Ikram moved to self-employed",0],["Mortgage application submitted by the adviser",0],["Memorandum of Sale issued by Acorn",0],["Halifax mortgage valuation",0],["Start the Lifetime ISA withdrawal",0],["Tenants move out (expected mid-January 2027)",0],["Survey and inspection",0],["Legal work and searches",0],["Final mortgage approval",0],["Sign and exchange",0],["Completion day: get the keys",0],["Move in",0]];
+const DEFAULT = () => ({
+  steps: STEPS.map(([n, d]) => ({n, done: !!d, date: ""})),
+  props: [{id: "vickers", addr: "Vickers Road, Erith DA8", price: 350000, beds: 3, stat: "Offer accepted", link: "https://www.zoopla.co.uk/for-sale/details/74762746/", notes: "3-bed mid-terrace, freehold. Offer of £350,000 accepted 16 Dec 2026. Tenants due to leave around mid-January.", photos: []}],
+  costs: [{n: "Stamp duty", a: 2500}, {n: "Solicitor, Birchall Blackburn Law", a: 1724.8}, {n: "RICS Level 2 survey (estimate)", a: 550}],
+  b: {cur: "£", price: 350000, dep: 37000, rate: 4.5, term: 25},
+  target: "2027-03-01",
+  log: [{d: new Date().toISOString(), t: "Journey set up", by: "system"}]
+});
+const STAT = ["Interested","Viewing booked","Viewed","Offer made","Offer accepted","Rejected","Chosen"];
+const TABS = [["journey","Journey"],["props","Properties"],["budget","Budget"],["house","3D house"],["log","Log"]];
+let S = null, me = "", tab = "journey", saveT = null, pend = false;
+
+function toast(t){const e = $("#toast");e.textContent = t;e.className = "show";clearTimeout(toast.h);toast.h = setTimeout(() => e.className = "", 3000)}
+function note(t){S.log.unshift({d: new Date().toISOString(), t, by: me});toast(t)}
+function save(){clearTimeout(saveT);saveT = setTimeout(persist, 400)}
+async function persist(){const {error} = await sb.from("app_state").upsert({id: "main", data: S, updated_by: me, updated_at: new Date().toISOString()});if(error)toast("Could not save: " + error.message)}
+const money = n => S.b.cur + Math.round(n).toLocaleString();
+const pay = b => {const L = b.price - b.dep, r = b.rate / 1200, n = b.term * 12;return L <= 0 ? 0 : r ? L * r / (1 - Math.pow(1 + r, -n)) : L / n};
+const purl = p => sb.storage.from("photos").getPublicUrl(p).data.publicUrl;
+
+async function boot(){
+  const {data: {session}} = await sb.auth.getSession();
+  if(!session) return loginView();
+  me = session.user.email;
+  const {data, error} = await sb.from("app_state").select("data").eq("id", "main").maybeSingle();
+  if(error){$("#app").innerHTML = '<div class="card">Could not load: ' + esc(error.message) + '</div>';return}
+  if(data) S = data.data; else {S = DEFAULT();await persist()}
+  sb.channel("state").on("postgres_changes", {event: "*", schema: "public", table: "app_state"}, p => {
+    const r = p.new;if(!r || r.updated_by === me) return;
+    S = r.data;const l = S.log[0];toast(r.updated_by.split("@")[0] + ": " + (l ? l.t : "updated"));
+    if(["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName)) pend = true; else render();
+  }).subscribe();
+  const pc = sb.channel("presence", {config: {presence: {key: me}}});
+  pc.on("presence", {event: "sync"}, () => {online = Object.keys(pc.presenceState()).filter(k => k !== me);updatePresence()})
+    .subscribe(async s => {if(s === "SUBSCRIBED") await pc.track({at: Date.now()})});
+  render();
+}
+function loginView(){$("#app").innerHTML = '<div class="card" style="max-width:380px;margin:12vh auto"><h1>Our Home Journey</h1><label>Email</label><input id="em" type="email" autocomplete="username"><label>Password</label><input id="pw" type="password" autocomplete="current-password"><div class="row"><button class="btn" onclick="login()">Sign in</button></div><div id="err" class="sub" style="margin-top:8px"></div></div>'}
+async function login(){const {error} = await sb.auth.signInWithPassword({email: $("#em").value.trim(), password: $("#pw").value});if(error)$("#err").textContent = error.message;else boot()}
+async function out(){await sb.auth.signOut();location.reload()}
+window.addEventListener("focusout", () => setTimeout(() => {if(pend && !["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName)){pend = false;render()}}, 50));
+
+function tick(i, v){if(v) burst();const s = S.steps[i];s.done = v;if(v && !s.date) s.date = new Date().toISOString().slice(0, 10);note((v ? "Completed: " : "Reopened: ") + s.n);save();render()}
+function addStep(){const e = $("#ns");if(!e.value.trim()) return;S.steps.push({n: e.value.trim(), done: false, date: ""});note("Added step: " + e.value.trim());save();render()}
+function delStep(i){note("Removed step: " + S.steps[i].n);S.steps.splice(i, 1);save();render()}
+function addProp(){const a = $("#p-a").value.trim();if(!a) return;S.props.unshift({id: "p" + Date.now(), addr: a, price: +$("#p-p").value || 0, beds: +$("#p-b").value || 0, link: $("#p-l").value.trim(), stat: "Interested", notes: "", photos: []});note("Added property: " + a);save();render()}
+function setProp(i, k, v){S.props[i][k] = v;if(k == "stat") note(S.props[i].addr + " is now: " + v);save();if(k == "stat") render()}
+function delProp(i){note("Removed property: " + S.props[i].addr);S.props.splice(i, 1);save();render()}
+function shrink(f){return new Promise(res => {const im = new Image();im.onload = () => {const s = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement("canvas");c.width = im.width * s;c.height = im.height * s;c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);c.toBlob(res, "image/jpeg", .8)};im.src = URL.createObjectURL(f)})}
+async function addPhotos(i, inp){
+  for(const f of inp.files){
+    const path = S.props[i].id + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 7) + ".jpg";
+    const {error} = await sb.storage.from("photos").upload(path, await shrink(f), {contentType: "image/jpeg"});
+    if(error){toast(error.message);continue}
+    (S.props[i].photos = S.props[i].photos || []).push(path);note("Added a photo to " + S.props[i].addr);
+  }
+  save();render();
+}
+async function delPhoto(i, j){const p = S.props[i].photos.splice(j, 1)[0];await sb.storage.from("photos").remove([p]);note("Removed a photo from " + S.props[i].addr);save();render()}
+function setB(k, v){S.b[k] = k == "cur" ? v : +v;note("Budget updated: " + k + " is " + v);save();render()}
+function addCost(){const n = $("#c-n").value.trim();if(!n) return;S.costs.push({n, a: +$("#c-a").value || 0});note("Added cost: " + n);save();render()}
+function delCost(i){note("Removed cost: " + S.costs[i].n);S.costs.splice(i, 1);save();render()}
+function addLog(){const e = $("#l-t");if(!e.value.trim()) return;note(e.value.trim());save();render()}
+function exportData(){const a = document.createElement("a");a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 1)], {type: "application/json"}));a.download = "home-journey-backup.json";a.click()}
+
+const VIEWS = {
+journey: () => `<div class="card">${S.steps.map((s, i) => `<div class="step rv ${s.done ? "done" : ""}"><span class="code">J ${String(i + 1).padStart(2, "0")}</span><input type="checkbox" aria-label="Done: ${esc(s.n)}" ${s.done ? "checked" : ""} onchange="tick(${i},this.checked)"><span class="n">${esc(s.n)}</span><input type="date" value="${esc(s.date)}" onchange="S.steps[${i}].date=this.value;save()"><button class="btn g" onclick="delStep(${i})">&times;</button></div>`).join("")}<div class="row"><input id="ns" placeholder="Add a step"><button class="btn" onclick="addStep()">Add</button></div></div>`,
+props: () => `<div class="card"><h2>Add a property</h2><div class="grid"><div><label>Address</label><input id="p-a"></div><div><label>Price</label><input id="p-p" type="number"></div><div><label>Bedrooms</label><input id="p-b" type="number"></div><div><label>Link</label><input id="p-l"></div></div><div class="row"><button class="btn" onclick="addProp()">Save property</button></div></div>` +
+  S.props.map((p, i) => `<div class="card rv"><div class="row" style="margin:0"><b>${esc(p.addr)}</b><span class="sub">${p.price ? money(p.price) : ""}${p.beds ? " · " + p.beds + " bed" : ""}</span></div><select style="margin:8px 0" onchange="setProp(${i},'stat',this.value)">${STAT.map(s => `<option${s == p.stat ? " selected" : ""}>${s}</option>`).join("")}</select>${p.link ? `<div class="sub"><a href="${esc(p.link)}" target="_blank" rel="noopener">Listing link</a></div>` : ""}<div class="gal">${(p.photos || []).map((x, j) => `<div class="ph"><img src="${esc(purl(x))}" alt="Photo of ${esc(p.addr)}" loading="lazy"><button onclick="delPhoto(${i},${j})" aria-label="Remove photo">&times;</button></div>`).join("")}<label class="add">📷 Add photos<input type="file" accept="image/*" multiple hidden onchange="addPhotos(${i},this)"></label></div><label>Notes</label><textarea onchange="setProp(${i},'notes',this.value)">${esc(p.notes)}</textarea><div class="row"><button class="btn g" onclick="delProp(${i})">Remove</button></div></div>`).join(""),
+budget: () => {const b = S.b, tot = S.costs.reduce((a, c) => a + (+c.a || 0), 0);return `<div class="card"><h2>Budget and monthly payment</h2><div class="grid">${[["cur","Currency"],["price","Price"],["dep","Deposit"],["rate","Interest rate %"],["term","Term (years)"]].map(([k, l]) => `<div><label>${l}</label><input value="${esc(b[k])}" ${k == "cur" ? "" : 'type="number" step="any"'} onchange="setB('${k}',this.value)"></div>`).join("")}</div><div class="grid" style="margin-top:14px"><div><div class="sub">Loan</div><div class="big">${money(Math.max(b.price - b.dep, 0))}</div></div><div><div class="sub">Deposit share</div><div class="big">${b.price ? Math.round(b.dep / b.price * 100) : 0}%</div></div><div><div class="sub">Monthly payment</div><div class="big">${money(pay(b))}</div></div></div></div><div class="card"><h2>Other costs</h2>${S.costs.map((c, i) => `<div class="step"><span class="n">${esc(c.n)}</span><b>${money(+c.a)}</b><button class="btn g" onclick="delCost(${i})">&times;</button></div>`).join("")}<div class="row"><input id="c-n" placeholder="Cost"><input id="c-a" type="number" placeholder="Amount" style="width:130px"><button class="btn" onclick="addCost()">Add</button></div><div class="row"><b>Total</b><b>${money(tot)}</b></div></div>`},
+house: () => HOUSE_HTML,
+log: () => `<div class="card"><h2>Add a note</h2><textarea id="l-t" placeholder="Decision made, call with the adviser..."></textarea><div class="row"><button class="btn" onclick="addLog()">Add to log</button><button class="btn g" onclick="exportData()">Download backup</button></div></div><div class="card"><h2>History</h2>${S.log.map(l => {const d = new Date(l.d);return `<div class="log"><time>${d.toLocaleDateString()} ${d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})} · ${esc((l.by || "").split("@")[0])}</time>${esc(l.t)}</div>`}).join("")}</div>`
+};
+
+/* ---------- 3D house ---------- */
+let T3 = {}, online = [];
+var RM={
+front:{n:"Front garden",f:0,x:0.4,z:-3,w:3.9,d:2.1,c:0x8fbf8f,ph:[0],t:"Front garden and entrance",slab:1},
+reception:{n:"Reception room",f:0,x:0.8,z:-0.87,w:3.52,d:5.07,c:0xe0a458,ph:[2],t:"16ft 8in (into bay) x 11ft 7in"},
+kitchen:{n:"Kitchen",f:0,x:0,z:4.2,w:4.32,d:2.57,c:0xd9c9a8,ph:[1,6],t:"14ft 2in x 8ft 5in"},
+shower:{n:"Shower room",f:0,x:0,z:6.77,w:2.36,d:2.29,c:0x9fc3d6,ph:[9],t:"7ft 9in x 7ft 6in"},
+conservatory:{n:"Conservatory (first shed)",f:0,x:0,z:9.06,w:1.3,d:1.2,c:0x9ccf9a,ph:[11],t:"4ft 3in x 3ft 11in. Planned: double doors from the dining area, a rooflight and an indoor pond."},
+laundry:{n:"Laundry and storage (second shed)",f:0,x:0,z:10.26,w:1.3,d:1.2,c:0xcfc7bb,ph:[],t:"4ft 3in x 3ft 11in. Planned: laundry or storage."},
+garden:{n:"Garden",f:0,x:0,z:11.5,w:4.3,d:14,c:0x7fae6f,ph:[4,5,10],t:"About 45ft 11in x 14ft 1in, with two small sheds",slab:1},
+bed1:{n:"Bedroom 1",f:1,x:0,z:0,w:4.32,d:3.27,c:0xe6b8a8,ph:[3],t:"14ft 2in x 10ft 9in"},
+landing:{n:"Stairs and landing",f:1,x:0,z:3.27,w:1.53,d:3.7,c:0xcfc7bb,ph:[],t:"Stairs down to the ground floor"},
+bed2:{n:"Bedroom 2",f:1,x:1.53,z:3.27,w:2.79,d:3.7,c:0xc8d6a8,ph:[7],t:"12ft 2in x 9ft 2in"},
+bed3:{n:"Bedroom 3",f:1,x:0,z:6.97,w:2.38,d:3.5,c:0xb8b0d8,ph:[8],t:"11ft 6in x 7ft 10in"}};
+function cam3(){const t=T3;t.cam.position.set(t.tg.x+t.d*Math.sin(t.ph)*Math.sin(t.th),t.tg.y+t.d*Math.cos(t.ph),t.tg.z-t.d*Math.sin(t.ph)*Math.cos(t.th));t.cam.lookAt(t.tg);t.r.render(t.sc,t.cam)}
+function setFloor(m){if(!T3.ready)return;T3.g[0].visible=m!="1";T3.g[1].visible=m!="0";T3.g[1].position.y=m=="both"?3.4:0}
+function selRoom(k){if(!T3.ready)return;const m=RM[k];if((m.f==1&&!T3.g[1].visible)||(m.f==0&&!T3.g[0].visible))setFloor("both");
+  Object.keys(RM).forEach(j=>RM[j].mesh.material.emissive.setHex(j==k?0x66401a:0));
+  $("#rpanel").innerHTML='<h3 style="margin:14px 0 2px">'+esc(m.n)+'</h3><div class="sub">'+esc(m.t)+'</div>'}
+function M(c,o){return new THREE.MeshLambertMaterial(Object.assign({color:c},o||{}))}
+function BX(g,w,h,d,c,x,y,z,o){var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(c,o));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);return m}
+function CY(g,rt,rb,h,c,x,y,z){var m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,12),M(c));m.position.set(x,y,z);m.castShadow=true;g.add(m);return m}
+function SP(g,r,c,x,y,z,sx,sy,sz){var m=new THREE.Mesh(new THREE.SphereGeometry(r,12,10),M(c));m.position.set(x,y,z);m.scale.set(sx||1,sy||1,sz||1);m.castShadow=true;g.add(m);return m}
+function init3D(){
+ if(T3.ready||typeof THREE==="undefined")return;
+ var box=document.getElementById("c3d"),W=box.clientWidth,H=box.clientHeight;
+ var r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(window.devicePixelRatio||1,2));r.setSize(W,H);r.shadowMap.enabled=true;box.appendChild(r.domElement);
+ var sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(38,W/H,0.1,300);
+ sc.add(new THREE.AmbientLight(0xffffff,0.72));var dl=new THREE.DirectionalLight(0xfff2dd,0.7);dl.position.set(-10,24,-12);dl.castShadow=true;dl.shadow.mapSize.set(2048,2048);var sh=dl.shadow.camera;sh.left=-24;sh.right=24;sh.top=24;sh.bottom=-24;sh.far=90;sc.add(dl);
+ var g0=new THREE.Group(),g1=new THREE.Group(),n0=new THREE.Group(),a0=new THREE.Group(),n1=new THREE.Group(),a1=new THREE.Group(),roof=new THREE.Group();
+ sc.add(g0);sc.add(g1);g0.add(n0);g0.add(a0);g1.add(n1);g1.add(a1);g1.add(roof);roof.visible=false;
+ T3={ready:1,r:r,sc:sc,cam:cam,g:[g0,g1],n:[n0,n1],a:[a0,a1],roof:roof,meshes:[],fish:[],pads:[],th:0.55,ph:0.95,d:46,tg:new THREE.Vector3(2.2,1,9.5),mode:"now"};
+ Object.keys(RM).forEach(function(k){var m=RM[k],g=m.f?g1:g0;
+  var fl=new THREE.Mesh(new THREE.BoxGeometry(m.w,0.12,m.d),M(m.c));fl.position.set(m.x+m.w/2,0,m.z+m.d/2);fl.receiveShadow=true;fl.userData.k=k;g.add(fl);T3.meshes.push(fl);m.mesh=fl;
+  if(!m.slab){var h=1.3,t=0.12,wc=0xf4efe6;
+   BX(g,m.w,h,t,wc,m.x+m.w/2,h/2,m.z);BX(g,m.w,h,t,wc,m.x+m.w/2,h/2,m.z+m.d);BX(g,t,h,m.d,wc,m.x,h/2,m.z+m.d/2);BX(g,t,h,m.d,wc,m.x+m.w,h/2,m.z+m.d/2)}
+  var cv=document.createElement("canvas");cv.width=256;cv.height=64;var cx=cv.getContext("2d");cx.fillStyle="rgba(30,26,22,.85)";cx.fillRect(4,8,248,48);cx.font="bold 24px system-ui,sans-serif";cx.textAlign="center";cx.fillStyle="#fff";cx.fillText(m.n.length>26?m.n.split(" (")[0]:m.n,128,42);
+  var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),depthTest:false}));sp.scale.set(m.w<2?2.2:3.2,m.w<2?0.55:0.8,1);sp.position.set(m.x+m.w/2,m.slab?0.7:1.9+(m.w<2&&m.z>10?0.6:0),m.z+m.d/2);g.add(sp)});
+ var GL={transparent:true,opacity:0.5};
+ BX(g0,0.9,1.2,0.1,0x1f3a5f,1.25,0.7,-0.9);BX(g0,1.6,0.75,0.08,0x9fd0ee,3.0,0.85,-0.9,GL);BX(g1,1.1,0.8,0.08,0x9fd0ee,1.1,0.85,-0.02,GL);BX(g1,1.1,0.8,0.08,0x9fd0ee,3.2,0.85,-0.02,GL);
+ var sl=0x59606b,L=Math.atan(1.6/2.16);
+ var p1=BX(roof,2.9,0.1,11.5,sl,1.03,2.1,4.8);p1.rotation.z=L;var p2=BX(roof,2.9,0.1,11.5,sl,3.29,2.1,4.8);p2.rotation.z=-L;
+ BX(roof,0.25,0.14,11.5,0x3d4249,2.16,2.92,4.8);BX(roof,0.55,1.6,0.55,0xa65a3f,0.55,2.75,4.8);BX(roof,0.55,1.6,0.55,0xa65a3f,3.8,2.75,4.8);
+ BX(g0,2.0,0.45,0.85,0x4b3a33,2.6,0.3,3.5);BX(g0,2.0,0.55,0.2,0x4b3a33,2.6,0.65,3.95);BX(g0,2.3,0.02,1.4,0x7d8fa8,2.6,0.08,2.2);BX(g0,1.0,0.3,0.55,0x8a6a4a,2.6,0.25,2.3);
+ BX(g0,3.8,0.55,0.6,0xf1ece1,2.1,0.35,6.45);BX(g0,3.9,0.06,0.62,0x9a6b3d,2.1,0.65,6.45);BX(g0,0.6,0.55,1.6,0xf1ece1,4.0,0.35,5.1);BX(g0,0.6,0.06,1.6,0x9a6b3d,4.0,0.65,5.1);
+ BX(g1,1.6,0.4,2.0,0xefe6dc,2.2,0.3,1.7);BX(g1,1.6,0.6,0.15,0x8a6a4a,2.2,0.6,0.75);BX(g1,1.5,0.4,1.9,0xdfe4d6,3.0,0.3,5.2);BX(g1,1.5,0.6,0.15,0x8a6a4a,3.0,0.6,4.3);
+ BX(n0,0.9,0.1,0.9,0xe9eef0,0.7,0.1,8.4);BX(n0,0.4,0.4,0.6,0xffffff,1.8,0.3,8.7);BX(n0,1.2,0.04,0.6,0xcfc7bb,1.7,1.35,10.3,{});BX(n1,1.0,0.35,1.9,0xdfd9f2,1.0,0.3,8.7);
+ BX(a0,1.3,0.06,0.8,0x8a6a4a,1.2,0.62,7.9);BX(a0,0.2,0.55,0.2,0x6b4f35,1.2,0.35,7.9);[[0.6,7.3],[1.8,7.3],[0.6,8.5],[1.8,8.5]].forEach(function(p){BX(a0,0.4,0.45,0.4,0x3d3a36,p[0],0.3,p[1])});
+ BX(a1,1.7,0.35,0.8,0xffffff,1.2,0.3,10.0);BX(a1,0.45,0.4,0.6,0xffffff,0.35,0.3,7.6);BX(a1,0.8,0.1,0.8,0xc9743f,0.55,0.08,8.4);BX(a1,0.6,0.7,0.4,0xc9743f,0.3,0.5,9.0);
+ BX(a0,0.6,0.05,0.6,0x9fd0ee,0.65,1.34,9.66,GL);
+ var pond=new THREE.Mesh(new THREE.CircleGeometry(0.4,32),M(0x2f7f9a,{transparent:true,opacity:0.85}));pond.rotation.x=-Math.PI/2;pond.scale.set(1,0.85,1);pond.position.set(0.65,0.16,9.66);a0.add(pond);T3.pond=pond;
+ for(var i=0;i<14;i++){var an=i/14*6.283;SP(a0,0.09,0x8a8a84,0.65+Math.cos(an)*0.44,0.15,9.66+Math.sin(an)*0.37,1,0.8,1)}
+ [[0.55,9.6],[0.8,9.75],[0.72,9.52]].forEach(function(p){var pd=new THREE.Mesh(new THREE.CircleGeometry(0.08,14),M(0x4aa24f));pd.rotation.x=-Math.PI/2;pd.position.set(p[0],0.17,p[1]);a0.add(pd);T3.pads.push(pd)});
+ [0xe8742a,0xe8742a,0xf5f5f0,0xf2c14e,0xeeeeee].forEach(function(c){T3.fish.push(SP(a0,0.035,c,0.65,0.12,9.66,2.2,1,1))});
+ CY(a0,0.12,0.1,0.25,0x9a7b5c,0.15,0.2,9.25);SP(a0,0.25,0x2f7d3a,0.15,0.85,9.25,0.6,1.8,0.6);CY(a0,0.12,0.1,0.25,0x9a7b5c,1.15,0.2,9.25);SP(a0,0.2,0x6aa84f,1.15,0.9,9.25,0.7,1.5,0.7);SP(a0,0.17,0x3f9a4a,0.65,1.0,9.12);
+ BX(a0,0.55,0.8,0.55,0xf5f5f5,0.65,0.45,10.86);BX(a0,0.55,0.7,0.55,0xe9e9e9,0.65,1.2,10.86);
+ [14,16.3].forEach(function(z){BX(a0,2.6,0.4,1.0,0x7a5a3a,1.5,0.25,z);BX(a0,2.4,0.05,0.8,0x3f2d1f,1.5,0.47,z);for(var j=0;j<4;j++)SP(a0,0.16,0x4f9a3c,0.7+j*0.55,0.62,z,1,1.2,1)});
+ BX(a0,0.6,0.7,0.6,0x8b6b43,3.7,0.4,14.5);BX(a0,1.2,0.9,1.0,0xb59a6a,3.4,0.5,22.3);BX(a0,1.4,0.08,1.2,0x5a4636,3.4,1.0,22.3);
+ var run=new THREE.Mesh(new THREE.BoxGeometry(1.6,1.0,1.6),new THREE.MeshBasicMaterial({color:0x999999,wireframe:true}));run.position.set(1.9,0.55,22.3);a0.add(run);
+ [[0.6,18],[3.7,20]].forEach(function(p){CY(g0,0.08,0.1,1.0,0x6b4a2f,p[0],0.6,p[1]);SP(g0,0.7,0x5f9a45,p[0],1.6,p[1],1,1.1,1)});
+ BX(g0,1.6,1.2,1.4,0xf1e7d0,2.15,0.7,24.6);BX(g0,1.8,0.08,1.6,0x5a4636,2.15,1.35,24.6);
+ var P={},moved=0,el=r.domElement,rc=new THREE.Raycaster();
+ el.onpointerdown=function(e){el.setPointerCapture(e.pointerId);P[e.pointerId]={x:e.clientX,y:e.clientY};moved=0;T3.an=null};
+ el.onpointermove=function(e){var p=P[e.pointerId];if(!p)return;var ids=Object.keys(P);
+  if(ids.length==2){var o=P[ids[0]==String(e.pointerId)?ids[1]:ids[0]],d0=Math.hypot(p.x-o.x,p.y-o.y);p.x=e.clientX;p.y=e.clientY;var d1=Math.hypot(p.x-o.x,p.y-o.y);if(d1>0)T3.d=Math.max(4,Math.min(80,T3.d*d0/d1));moved=9}
+  else{var dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;moved+=Math.abs(dx)+Math.abs(dy);T3.th-=dx*0.007;T3.ph=Math.max(0.08,Math.min(1.45,T3.ph-dy*0.006))}};
+ el.onpointerup=el.onpointercancel=function(e){delete P[e.pointerId];if(moved<6){var b=el.getBoundingClientRect();rc.setFromCamera(new THREE.Vector2((e.clientX-b.left)/b.width*2-1,-((e.clientY-b.top)/b.height)*2+1),T3.cam);var h=rc.intersectObjects(T3.meshes.filter(function(m){return m.parent.visible}));if(h.length)selRoom(h[0].object.userData.k)}};
+ el.onwheel=function(e){e.preventDefault();T3.d=Math.max(4,Math.min(80,T3.d*(1+e.deltaY*0.001)))};
+ window.addEventListener("resize",function(){var bx=$("#c3d");if(!bx)return;var w=bx.clientWidth;if(!w)return;T3.r.setSize(w,bx.clientHeight);T3.cam.aspect=w/bx.clientHeight;T3.cam.updateProjectionMatrix()});
+ document.getElementById("rbtns").innerHTML=Object.keys(RM).map(function(k){return '<button class="btn g" onclick="selRoom(\''+k+'\')">'+RM[k].n+'</button>'}).join("");
+ setMode("now");setFloor("both");if(!window._tk){window._tk=1;requestAnimationFrame(animTick)}
+}
+function animTick(ts){requestAnimationFrame(animTick);if(!T3.ready||tab!=="house")return;var t=ts/1000;
+ if(T3.an){var k=Math.min(1,(performance.now()-T3.an.t0)/900),e=k<0.5?2*k*k:1-Math.pow(-2*k+2,2)/2,a=T3.an.f,b=T3.an.to;T3.th=a[0]+(b[0]-a[0])*e;T3.ph=a[1]+(b[1]-a[1])*e;T3.d=a[2]+(b[2]-a[2])*e;T3.tg.set(a[3]+(b[3]-a[3])*e,a[4]+(b[4]-a[4])*e,a[5]+(b[5]-a[5])*e);if(k>=1)T3.an=null}
+ if(T3.mode=="after"){T3.fish.forEach(function(f,i){var an=t*(0.5+i*0.12)+i*1.7;f.position.set(0.65+Math.cos(an)*0.27,0.12,9.66+Math.sin(an)*0.22);f.rotation.y=-(an+1.5708)});T3.pond.material.opacity=0.8+0.07*Math.sin(t*2);T3.pads.forEach(function(p,i){p.position.y=0.17+0.004*Math.sin(t*1.5+i)})}
+ cam3()}
+function glide(to){T3.an={t0:performance.now(),f:[T3.th,T3.ph,T3.d,T3.tg.x,T3.tg.y,T3.tg.z],to:to}}
+function setMode(m){if(!T3.ready)return;T3.mode=m;T3.n.forEach(function(v){v.visible=m=="now"});T3.a.forEach(function(v){v.visible=m=="after"})}
+function toggleRoof(){if(!T3.ready)return;T3.roof.visible=!T3.roof.visible}
+function preset(n){if(!T3.ready)return;if(n=="front"){T3.roof.visible=true;setFloor("both");glide([0.3,1.2,26,2.2,2.2,3])}
+ else if(n=="doll"){T3.roof.visible=false;setFloor("both");glide([0.55,0.95,46,2.2,1,9.5])}
+ else if(n=="cons"){T3.roof.visible=false;setMode("after");setFloor("0");selRoom("conservatory")}
+ else{T3.roof.visible=false;setFloor("0");glide([0,0.08,34,2.2,0,9])}}
+var _sr=selRoom;selRoom=function(k){if(!T3.ready)return;_sr(k);var m=RM[k],y=m.f&&T3.g[1].visible?T3.g[1].position.y:0;glide([T3.th,m.slab?1.0:0.95,m.slab?18:6+Math.max(m.w,m.d)*1.5,m.x+m.w/2,y+0.4,m.z+m.d/2])};
+const HOUSE_HTML = `<div class="card"><h2>3D house</h2><div class="sub">Drag to rotate, scroll or pinch to zoom, tap a room for details. Built from the agent floor plan, so sizes are approximate.</div>
+<div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn g" onclick="preset('front')">Front exterior</button><button class="btn g" onclick="preset('doll')">Dollhouse cutaway</button><button class="btn g" onclick="preset('cons')">Conservatory pond</button><button class="btn g" onclick="preset('top')">Top-down plan</button></div>
+<div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn" onclick="setMode('now')">As it is now</button><button class="btn" onclick="setMode('after')">After our changes</button><button class="btn g" onclick="toggleRoof()">Roof on/off</button></div>
+<div id="c3d" style="height:440px;border-radius:12px;background:var(--line);touch-action:none;overflow:hidden;margin-top:10px"></div>
+<div id="rbtns" class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px"></div><div id="rpanel"></div></div>`;
+function fillRooms(){$("#rbtns").innerHTML=Object.keys(RM).map(k=>'<button class="btn g" onclick="selRoom(\''+k+'\')">'+esc(RM[k].n)+'</button>').join("")}
+function updatePresence(){const e=$("#pres");if(e)e.textContent=online.length?"🟢 "+online.map(x=>x.split("@")[0]).join(", ")+" is online":"⚪ Partner offline"}
+function afterRender(){updatePresence();if(tab!=="house")return;const box=$("#c3d");
+  if(T3.ready){box.appendChild(T3.r.domElement);T3.r.setSize(box.clientWidth,box.clientHeight);T3.cam.aspect=box.clientWidth/box.clientHeight;T3.cam.updateProjectionMatrix();fillRooms()}
+  else setTimeout(()=>{init3D();fillRooms()},30)}
+
+let shown = "", more = false, lastXY = [innerWidth / 2, innerHeight / 2];
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+addEventListener("pointerdown", e => lastXY = [e.clientX, e.clientY], true);
+function burst(){
+  if(calm) return;
+  for(let i = 0; i < 26; i++){
+    const e = document.createElement("i");e.className = "bit";
+    e.style.cssText = `left:${lastXY[0]}px;top:${lastXY[1]}px;background:${["#e4572e","#1f9d63","#f2b134","#3b82f6"][i % 4]}`;
+    document.body.appendChild(e);
+    const a = Math.random() * 6.283, d = 50 + Math.random() * 90;
+    e.animate([{transform: "translate(0,0)", opacity: 1}, {transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d + 70}px) rotate(400deg)`, opacity: 0}], {duration: 900, easing: "cubic-bezier(.15,.7,.4,1)"}).onfinish = () => e.remove();
+  }
+}
+function zoom(src){$("#lb img").src = src;$("#lb").className = "show"}
+function toggleMore(){more = !more;$(".more").classList.toggle("open", more);$("#mb").textContent = more ? "See less" : "Read more"}
+function clock(){const e = $("#clock");if(e) e.textContent = new Date().toLocaleTimeString("en-GB", {timeZone: "Europe/London"}) + " London"}
+setInterval(clock, 1000);
+function enter(){
+  if(calm) return;
+  const ease = "cubic-bezier(.2,.8,.2,1)";
+  document.querySelectorAll(".rv").forEach((e, i) => e.animate([{opacity: 0, transform: "translateY(18px)"}, {opacity: 1, transform: "none"}], {duration: 600, delay: Math.min(i, 14) * 45, easing: ease, fill: "backwards"}));
+}
+function hello(){
+  if(calm) return;
+  document.querySelectorAll(".w i").forEach((e, i) => e.animate([{transform: "translateY(110%)"}, {transform: "none"}], {duration: 800, delay: i * 80, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards"}));
+  document.querySelectorAll("[data-n]").forEach(e => {const to = +e.dataset.n, t0 = performance.now();const f = t => {const k = Math.min(1, (t - t0) / 1100);e.textContent = Math.round(to * (1 - Math.pow(1 - k, 3)));if(k < 1) requestAnimationFrame(f)};requestAnimationFrame(f)});
+  const bar = $(".bar i"), w = bar.style.width;bar.style.width = "0";requestAnimationFrame(() => requestAnimationFrame(() => bar.style.width = w));
+}
+
+function render(){
+  if(!S) return;
+  const first = !shown, changed = shown !== tab, navX = $("nav") ? $("nav").scrollLeft : 0;
+  const d = S.steps.filter(s => s.done).length, n = S.steps.length, p = n ? d / n : 0;
+  const days = Math.max(0, Math.ceil((new Date(S.target + "T00:00:00") - new Date()) / 864e5) || 0), todo = S.steps.filter(s => !s.done);
+  const home = S.props.find(x => ["Offer accepted","Chosen"].includes(x.stat));
+  const title = home ? "We’re moving to " + home.addr.split(",")[0] + "." : "Our home journey.";
+  const pics = S.props.flatMap(x => (x.photos || []).map(f => ({src: purl(f), at: x.addr.split(",")[0]}))).slice(0, 8);
+  const items = (todo.length ? todo.map(s => "→ " + esc(s.n)) : ["Welcome home!"]).map(t => `<span>${t}</span>`).join("");
+  $("#app").innerHTML = `<div class="top mono"><span>Our Home Journey</span><span id="pres"></span><span id="clock"></span></div>
+<h1>${title.split(" ").map(w => `<span class="w"><i>${esc(w)}</i></span>`).join(" ")}</h1>
+<div class="intro">Every step, decision and change until it is ready. ${todo[0] ? "Next up: <b>" + esc(todo[0].n) + "</b>." : ""}
+<div class="more ${more ? "open" : ""}"><div><p>${home ? esc(home.addr) + " · " + money(home.price) + " · " + esc(home.stat) + ". " : ""}${esc(home ? home.notes : "")}</p><p class="sub">Signed in as ${esc(me)} · <a href="#" onclick="out();return false">Sign out</a></p></div></div>
+<div><button class="link" id="mb" onclick="toggleMore()">${more ? "See less" : "Read more"}</button></div></div>
+<div class="tick mono" aria-hidden="true"><div>${items}${items}</div></div>
+<div class="stats"><div><h2>Progress</h2><div class="num"><span data-n="${Math.round(p * 100)}">${Math.round(p * 100)}</span>%</div></div><div><h2>Steps done</h2><div class="num"><span data-n="${d}">${d}</span> / ${n}</div></div><div><h2>Days to go</h2><div class="num"><span data-n="${days}">${days}</span></div></div><div><h2>Target</h2><input type="date" aria-label="Target completion date" value="${esc(S.target)}" onchange="S.target=this.value;note('Target completion set to '+this.value);save();render()"></div></div>
+<div class="bar"><i style="width:${p * 100}%"></i></div>
+${pics.length ? `<h2 style="margin-top:34px">Selected rooms</h2><div class="work" style="margin-top:0">${pics.map((x, i) => `<figure class="tile rv" onclick="zoom(this.querySelector('img').src)"><div><img src="${esc(x.src)}" alt="Photo ${i + 1} of ${esc(x.at)}" loading="lazy"></div><figcaption class="mono">H ${String(i + 1).padStart(2, "0")} · ${esc(x.at)}</figcaption></figure>`).join("")}</div>` : ""}
+<nav>${TABS.map(([k, l]) => `<button class="${tab == k ? "on" : ""}" onclick="tab='${k}';render()">${l}</button>`).join("")}</nav><section>${VIEWS[tab]()}</section>
+<footer class="mono"><span>Made by us, for our home</span><button class="link" onclick="scrollTo({top:0,behavior:'smooth'})">Back to top</button></footer>`;
+  $("nav").scrollLeft = navX;
+  shown = tab;
+  clock();
+  if(changed) enter();
+  if(first) hello();
+  afterRender();
+}
+boot();
+</script>
+</body>
+</html>
