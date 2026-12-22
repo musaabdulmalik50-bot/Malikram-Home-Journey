@@ -42,12 +42,13 @@ section{animation:up .35s ease}@keyframes up{from{opacity:0;transform:translateY
 <body>
 <main id="app"></main>
 <div id="toast"></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.0"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
-// 1. Paste your own values here (Supabase > Project Settings > API). The anon key is meant to be public.
-const SUPABASE_URL = "https://YOUR-PROJECT.supabase.co";
-const SUPABASE_ANON_KEY = "YOUR-ANON-KEY";
+// 1. Paste your own values here (Supabase > Project Settings > API Keys).
+// Use the Project URL and the PUBLISHABLE key (sb_publishable_...) or the legacy anon key. Never use a secret or service_role key.
+const SUPABASE_URL = "https://hocgtabtkzgnidaswyoq.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_GF0pBSfGPMuIUtMqhDY21Q_W2oibwXI";
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = s => document.querySelector(s);
