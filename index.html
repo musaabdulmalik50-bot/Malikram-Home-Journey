@@ -472,7 +472,7 @@ function animTick(ts){requestAnimationFrame(animTick);if(!T3.ready||tab!=="house
  if(T3.mode=="after"){T3.fish.forEach(function(f,i){var an=t*(0.5+i*0.12)+i*1.7;f.position.set(0.65+Math.cos(an)*0.27,0.22,9.66+Math.sin(an)*0.22);f.rotation.y=-(an+1.5708)});T3.pond.material.opacity=0.78+0.08*Math.sin(t*2);T3.pads.forEach(function(p,i){p.position.y=0.225+0.004*Math.sin(t*1.5+i)})}
  cam3()}
 function glide(to){T3.an={t0:performance.now(),f:[T3.th,T3.ph,T3.d,T3.tg.x,T3.tg.y,T3.tg.z],to:to}}
-function setMode(m){houseMode=m;updateModeButtons();if(cur)drawSheet(true);if(!T3.ready)return;T3.mode=m;T3.n.forEach(function(v){v.visible=m=="now"});T3.a.forEach(function(v){v.visible=m=="after"})}
+function setMode(m){houseMode=m;updateModeButtons();if(tab==="house")fillRooms();if(cur)drawSheet(true);if(!T3.ready)return;T3.mode=m;T3.n.forEach(function(v){v.visible=m=="now"});T3.a.forEach(function(v){v.visible=m=="after"})}
 function toggleRoof(){if(!T3.ready)return;T3.roof.visible=!T3.roof.visible}
 function preset(n){if(!T3.ready)return;if(n=="front"){T3.roof.visible=true;setFloor("both");glide([0.3,1.2,26,2.2,2.2,3])}
  else if(n=="doll"){T3.roof.visible=false;setFloor("both");glide([0.55,0.95,46,2.2,1,9.5])}
@@ -484,8 +484,8 @@ const HOUSE_HTML = `<div class="card"><h2>3D house</h2><div class="sub">Drag to 
 <div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap"><button id="mode-now" class="btn mode-toggle" aria-pressed="true" onclick="setMode('now')">As it is now</button><button id="mode-after" class="btn mode-toggle" aria-pressed="false" onclick="setMode('after')">After our changes</button><button class="btn g" onclick="toggleRoof()">Roof on/off</button></div>
 <div id="c3d" style="height:440px;border-radius:12px;background:var(--line);touch-action:none;overflow:hidden;margin-top:10px"></div>
 <div id="mode-gallery" aria-live="polite"></div>
-<h2 style="margin-top:22px">Rooms: tap to add photos and notes</h2><div id="rbtns"></div><h2 style="margin-top:22px">Floor plan after our changes</h2><figure style="margin:0;cursor:zoom-in" onclick="zoom(PICS[12])"><img id="floorplan" alt="Updated floor plan after planned changes for Vickers Road" style="display:block;width:100%;max-height:620px;object-fit:contain;background:var(--soft);border-radius:8px"><figcaption class="sub">Updated plan showing the dining area and conservatory; tap to enlarge.</figcaption></figure><div id="rpanel"></div></div>`;
-function fillRooms(){const e=$("#rbtns");if(!e)return;e.innerHTML=Object.keys(RM).map(k=>{const r=(S.rooms||{})[k]||{},p=(r.photos||[])[0],src=p?purl(p):(k==="conservatory"?PICS[13]:PICS[ROOMPICS[k][0]]);return `<button class="rt" onclick="pickRoom('${k}')">${src?`<img src="${src}" alt="">`:""}<span>${esc(RM[k].n)}${r.fav?" ♥":""}</span><i>+</i></button>`}).join("")}
+<h2 style="margin-top:22px">Rooms: tap to add photos and notes</h2><div id="rbtns"></div><div id="rpanel"></div></div>`;
+function fillRooms(){const e=$("#rbtns");if(!e)return;e.innerHTML=Object.keys(RM).map(k=>{const r=(S.rooms||{})[k]||{},p=(r.photos||[])[0],after=FINISHEDPICS[k]?.[0],now=ROOMPICS[k]?.[0],src=p?purl(p):houseMode==="after"?(after?PICS[after]:PICS[12]):now?PICS[now]:null;return `<button class="rt" onclick="pickRoom('${k}')">${src?`<img src="${src}" alt="${esc(RM[k].n)} ${houseMode==="after"?"proposed plan":"current property photo"}">`:""}<span>${esc(RM[k].n)}${r.fav?" ♥":""}</span><i>+</i></button>`}).join("")}
 function renderModeGallery(){
  const e=$("#mode-gallery");if(!e)return;
  if(houseMode==="now"){
@@ -498,7 +498,7 @@ function renderModeGallery(){
 }
 function updateModeButtons(){["now","after"].forEach(m=>{const b=$("#mode-"+m);if(b){const on=houseMode===m;b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on))}});renderModeGallery()}
 function updatePresence(){const e=$("#pres");if(e)e.textContent=online.length?"🟢 "+online.map(x=>x.split("@")[0]).join(", ")+" is online":"⚪ Partner offline"}
-function afterRender(){updatePresence();if(tab!=="house")return;const plan=$("#floorplan");if(plan)plan.src=PICS[12];const box=$("#c3d");
+function afterRender(){updatePresence();if(tab!=="house")return;const box=$("#c3d");
   updateModeButtons();if(T3.ready){box.appendChild(T3.r.domElement);T3.r.setSize(box.clientWidth,box.clientHeight);T3.cam.aspect=box.clientWidth/box.clientHeight;T3.cam.updateProjectionMatrix();fillRooms()}
   else setTimeout(()=>{init3D();fillRooms();updateModeButtons()},30)}
 
