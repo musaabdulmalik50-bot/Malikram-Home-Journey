@@ -81,6 +81,9 @@ footer{display:flex;justify-content:space-between;margin-top:40px;color:var(--mu
 #saved{color:var(--ok);opacity:0;transition:opacity .3s}#saved.on{opacity:1}
 .plan-note{padding:12px;border-radius:8px;background:var(--soft);margin:12px 0}.plan-note .sub{white-space:pre-wrap}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#savebar{position:fixed;left:0;right:0;bottom:0;z-index:70;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 18px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);font-size:.86rem}
+#savebar.dirty{border-top-color:var(--accent)}#sbmsg{color:var(--ok)}#savebar.dirty #sbmsg{color:var(--accent)}
+main{padding-bottom:120px!important}#toast{bottom:calc(76px + env(safe-area-inset-bottom))!important}
 </style>
 </head>
 <body>
@@ -478,7 +481,7 @@ function render(){
   const days = Math.max(0, Math.ceil((new Date(S.target + "T00:00:00") - new Date()) / 864e5) || 0);
   const title = "Malikram House";
   const pics = S.props.flatMap(x => (x.photos || []).map(f => ({src: purl(f), at: x.addr.split(",")[0]}))).slice(0, 8);
-  $("#app").innerHTML = `<div class="top mono"><span>Our Home Journey</span><span id="pres"></span><span id="clock"></span><button class="btn" onclick="saveNow()">Save changes</button></div>
+  $("#app").innerHTML = `<div class="top mono"><span>Our Home Journey</span><span id="pres"></span><span id="clock"></span><button class="btn" onclick="saveAll()">Save changes</button></div>
 <h1>${title.split(" ").map(w => `<span class="w"><i>${esc(w)}</i></span>`).join(" ")}</h1>
 <div class="intro">Every step, decision and journey<div class="sub">Signed in as ${esc(me)} · <a href="#" onclick="out();return false">Sign out</a></div></div>
 <div class="stats"><div><h2>Progress</h2><div class="num"><span data-n="${Math.round(p * 100)}">${Math.round(p * 100)}</span>%</div></div><div><h2>Steps done</h2><div class="num"><span data-n="${d}">${d}</span> / ${n}</div></div><div><h2>Days to go</h2><div class="num"><span data-n="${days}">${days}</span></div></div><div><h2>Target</h2><input type="date" aria-label="Target completion date" value="${esc(S.target)}" onchange="S.target=this.value;note('Target completion set to '+this.value);save();render()"></div></div>
@@ -494,6 +497,71 @@ ${pics.length ? `<h2 style="margin-top:34px">Selected rooms</h2><div class="work
   afterRender();
   drawSheet();
 }
+/* ---------- one Save button, and drafts that survive a refresh ---------- */
+const FORM_IDS = ["ns","p-l","p-a","p-p","p-b","p-stat","p-notes","c-n","c-a","l-t"];
+let drafts = null, cloudFail = false, restored = false, photoSig = "";
+const dKey = () => "malikram-home-journey:drafts:" + userId;
+function D(){if(!drafts){try{drafts = JSON.parse(localStorage.getItem(dKey()) || "{}")}catch{drafts = {}}}return drafts}
+function putDrafts(){try{localStorage.setItem(dKey(), JSON.stringify(D()))}catch{}}
+function dropDrafts(ids){ids.forEach(id => delete D()[id]);putDrafts()}
+addEventListener("input", e => {const t = e.target;if(FORM_IDS.includes(t.id)){D()[t.id] = t.value;putDrafts()}}, true);
+addEventListener("change", e => {const t = e.target;if(t.id === "p-stat"){D()[t.id] = t.value;putDrafts()}}, true);
+const _setND = setNoteDraft;setNoteDraft = function(k, v){_setND(k, v);D()["n:" + k] = v;putDrafts()};
+const _persist = persist;persist = async function(){const ok = await _persist();cloudFail = !ok;return ok};
+const _addStep = addStep;addStep = function(){if($("#ns")?.value.trim()) dropDrafts(["ns"]);_addStep()};
+const _addProp = addProp;addProp = function(){if($("#p-a")?.value.trim()) dropDrafts(["p-l","p-a","p-p","p-b","p-stat","p-notes"]);_addProp()};
+const _addCost = addCost;addCost = function(){if($("#c-n")?.value.trim()) dropDrafts(["c-n","c-a"]);_addCost()};
+const _addLog = addLog;addLog = async function(){if($("#l-t")?.value.trim()) dropDrafts(["l-t"]);await _addLog()};
+function restoreForms(){
+  const d = D();
+  FORM_IDS.forEach(id => {const el = document.getElementById(id);if(el && d[id] != null && d[id] !== "" && el.value !== d[id] && (id === "p-stat" || !el.value)) el.value = d[id]});
+  document.querySelectorAll("[data-note-key]").forEach(el => {const k = el.dataset.noteKey;if(hasOwn(noteDrafts, k) && el.value !== noteDrafts[k]) el.value = noteDrafts[k]});
+}
+const _render = render;render = function(){_render();restoreForms()};
+const _drawSheet = drawSheet;drawSheet = function(f){const r = _drawSheet(f);restoreForms();return r};
+
+/* photos waiting to be saved are kept in the browser database so a refresh does not lose them */
+const idb = new Promise(res => {try{const r = indexedDB.open("home-journey", 1);r.onupgradeneeded = () => r.result.createObjectStore("pp", {autoIncrement: true});r.onsuccess = () => res(r.result);r.onerror = () => res(null)}catch{res(null)}});
+async function storePhotos(){const db = await idb;if(!db) return;const st = db.transaction("pp", "readwrite").objectStore("pp");st.clear();for(const k in pendingPhotos) for(const it of pendingPhotos[k]) st.add({k, file: it.file, u: userId})}
+async function loadPhotos(){
+  const db = await idb;if(!db) return;
+  const all = await new Promise(r => {const q = db.transaction("pp").objectStore("pp").getAll();q.onsuccess = () => r(q.result);q.onerror = () => r([])});
+  for(const x of all){if(x.u !== userId) continue;(pendingPhotos[x.k] || (pendingPhotos[x.k] = [])).push({file: x.file, url: URL.createObjectURL(x.file)})}
+}
+const sigPhotos = () => JSON.stringify(Object.entries(pendingPhotos).map(([k, v]) => [k, v.map(i => i.file.name + i.file.size)]));
+
+/* the Save button: adds anything typed in the open form, then saves notes, photos and everything else */
+async function saveAll(){
+  const a = document.activeElement;if(a && a.blur) a.blur();
+  await new Promise(r => setTimeout(r, 80));
+  if(tab === "props"){
+    const adr = $("#p-a"), typed = ["p-l","p-p","p-b","p-notes"].some(id => $("#" + id)?.value.trim());
+    if(adr && !adr.value.trim() && typed){toast("Enter an address for the new property first.");return false}
+    if(adr && adr.value.trim()) addProp();
+  }else if(tab === "journey" && $("#ns")?.value.trim()) addStep();
+  else if(tab === "budget" && $("#c-n")?.value.trim()) addCost();
+  else if(tab === "log" && $("#l-t")?.value.trim()) await addLog();
+  const ok = await saveNow();tickBar();return ok;
+}
+document.body.insertAdjacentHTML("beforeend", '<div id="savebar" style="display:none"><span id="sbmsg"></span><button class="btn" onclick="saveAll()">Save changes</button></div>');
+function tickBar(){
+  if(!S || !restored) return;
+  const d = D();let ch = false;
+  Object.keys(d).forEach(k => {if(k.startsWith("n:") && !hasOwn(noteDrafts, k.slice(2))){delete d[k];ch = true}});if(ch) putDrafts();
+  const s = sigPhotos();if(s !== photoSig){photoSig = s;storePhotos()}
+  const forms = FORM_IDS.some(id => id !== "p-stat" && (d[id] || "").trim()), n = pendingKeys().length + (forms ? 1 : 0), busy = saveT !== null || savingChanges, bar = $("#savebar");
+  bar.style.display = "flex";bar.className = n || cloudFail ? "dirty" : "";
+  $("#sbmsg").textContent = busy ? "Saving…" : n ? "Unsaved changes. Press Save changes." : cloudFail ? "Kept on this device, not in the cloud yet. Press Save changes to retry." : "✓ All changes saved";
+}
+setInterval(tickBar, 600);
+const _boot = boot;boot = async function(){
+  await _boot();if(!S || !userId) return;
+  drafts = null;Object.entries(D()).forEach(([k, v]) => {if(k.startsWith("n:")) noteDrafts[k.slice(2)] = v});
+  await loadPhotos();photoSig = sigPhotos();restored = true;
+  const keys = pendingKeys();
+  if(keys.length || FORM_IDS.some(id => id !== "p-stat" && (D()[id] || "").trim())){render();keys.forEach(k => setSaveStatus(k, "Unsaved changes"));toast("Restored your unsaved changes. Press Save changes to keep them.")}
+  tickBar();
+};
 boot();
 </script>
 </body>
