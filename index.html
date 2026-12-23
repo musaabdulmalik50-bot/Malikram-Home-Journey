@@ -46,9 +46,7 @@ label{display:block;font-size:.76rem;color:var(--mute);margin:8px 0 4px}
 .btn{background:var(--ink);color:var(--bg);border:1px solid var(--ink);border-radius:999px;padding:8px 16px;cursor:pointer;font:inherit;font-size:.86rem;width:auto;transition:transform .2s,opacity .2s}
 .btn:hover{transform:translateY(-2px)}.btn:active{transform:scale(.96)}
 .btn.g{background:transparent;color:var(--ink);border-color:var(--line)}
-.btn.mode-toggle{background:transparent;color:var(--ink);border-color:var(--line)}
-.btn.mode-toggle.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.btn.mode-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.btn.g.on,.btn.g:active{background:var(--ink);color:var(--bg)}
 .row{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:10px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
 .step{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line);transition:padding .25s,background .25s}
@@ -64,7 +62,6 @@ label{display:block;font-size:.76rem;color:var(--mute);margin:8px 0 4px}
 .big{font-size:2rem;letter-spacing:-.03em;font-weight:500}
 .gal{display:flex;gap:8px;overflow-x:auto;margin:10px 0}
 .ph{position:relative;flex:none;width:170px;height:120px}.ph img{width:100%;height:100%;object-fit:cover;border-radius:6px}
-.property-photo{display:block;width:100%;height:100%}
 .ph.pending{outline:2px dashed var(--accent);outline-offset:2px}
 .ph button{position:absolute;top:4px;right:4px;border:0;border-radius:50%;width:24px;height:24px;background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
 .add{flex:none;width:170px;height:120px;border:1px dashed var(--line);border-radius:6px;display:flex;align-items:center;justify-content:center;margin:0;cursor:pointer}
@@ -74,11 +71,6 @@ footer{display:flex;justify-content:space-between;margin-top:40px;color:var(--mu
 #toast.show{opacity:1;transform:translate(-50%,0)}
 .bit{position:fixed;width:7px;height:7px;border-radius:2px;pointer-events:none;z-index:95}
 #rbtns{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
-#mode-photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:10px 0 18px}
-.mode-concept{min-width:0;background:var(--soft);border-radius:12px;overflow:hidden}
-.mode-concept img{display:block;width:100%;height:145px;object-fit:cover}
-.mode-concept figcaption{padding:7px 9px}
-#c3d{background:linear-gradient(180deg,#edf0ec,#cfd5d1)!important}
 .rt{position:relative;aspect-ratio:4/3;border:0;padding:0;border-radius:12px;overflow:hidden;background:var(--soft);color:var(--ink);font:inherit;cursor:pointer;transition:transform .25s}
 .rt:active{transform:scale(.95)}.rt img{width:100%;height:100%;object-fit:cover}
 .rt span{position:absolute;left:0;right:0;bottom:0;padding:5px 8px;background:var(--bg);font-size:.78rem;text-align:left}
@@ -117,100 +109,54 @@ const STEPS = [["Agree our budget together",1],["Check our credit and savings",1
 const DEFAULT = () => ({
   steps: STEPS.map(([n, d]) => ({n, done: !!d, date: ""})),
   props: [{id: "vickers", addr: "Vickers Road, Erith DA8", price: 360000, beds: 3, stat: "Offer accepted", link: "https://www.zoopla.co.uk/for-sale/details/74762746/", notes: "3-bed mid-terrace, freehold. Offer of £360,000 accepted 22/12/2026. Tenants due to leave around mid-January.", photos: []}],
-  costs: [{n: "Stamp duty", a: 3000}, {n: "Solicitor, Birchall Blackburn Law", a: 1724.8}, {n: "RICS Level 2 survey (estimate)", a: 550}, {n: "Acorn AML check", a: 108}],
-  b: {cur: "£", price: 360000, dep: 18000, rate: 5.78, term: 25},
+  costs: [{n: "Stamp duty", a: 2500}, {n: "Solicitor, Birchall Blackburn Law", a: 1724.8}, {n: "RICS Level 2 survey (estimate)", a: 550}],
+  b: {cur: "£", price: 360000, dep: 37000, rate: 4.5, term: 25},
   target: "2027-03-01",
   log: [{d: new Date().toISOString(), t: "Journey set up", by: "system"}]
 });
 const STAT = ["Interested","Viewing booked","Viewed","Offer made","Offer accepted","Rejected","Chosen"];
-const TABS = [["journey","Journey"],["plan","Master plan"],["props","Properties"],["budget","Budget"],["house","3D house"],["log","Log"]];
-let S = null, me = "", userId = "", clientId = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2), cloudUpdatedAt = "", cloudBaseData = null, refreshInterval = null, refreshingCloud = false, tab = "journey", saveT = null, pend = false, noteDrafts = Object.create(null), pendingPhotos = Object.create(null), savingChanges = false, persistQueue = Promise.resolve();
+const TABS = [["journey","Journey"],["props","Properties"],["budget","Budget"],["house","3D house"],["log","Log"]];
+let S = null, me = "", userId = "", tab = "journey", saveT = null, pend = false, noteDrafts = Object.create(null), pendingPhotos = Object.create(null), savingChanges = false;
 
 function toast(t){const e = $("#toast");e.textContent = t;e.className = "show";clearTimeout(toast.h);toast.h = setTimeout(() => e.className = "", 3000)}
 function note(t){S.log.unshift({d: new Date().toISOString(), t, by: me});toast(t)}
 function localStateKey(){return "malikram-home-journey:"+userId}
 function readLocalState(){try{const cached=JSON.parse(localStorage.getItem(localStateKey())||"null");return cached?.data&&typeof cached.updatedAt==="string"?cached:null}catch{return null}}
-function cacheLocalState(data=S, updatedAt=new Date().toISOString()){try{localStorage.setItem(localStateKey(),JSON.stringify({data,updatedAt}));return true}catch(error){toast("Could not keep a local backup: "+error.message);return false}}
+function cacheLocalState(data=S, updatedAt=new Date().toISOString(), synced=false){try{localStorage.setItem(localStateKey(),JSON.stringify({data,updatedAt,unsynced:!synced}));return true}catch(error){toast("Could not keep a local backup: "+error.message);return false}}
 function save(){cacheLocalState();clearTimeout(saveT);saveT = setTimeout(async () => {saveT = null;const ok = await persist(), saved = $("#saved");if(saved){saved.textContent = ok ? "✓ Saved" : "Cloud save failed";saved.className = "on"}}, 400)}
+const stable=v=>JSON.stringify(v,(k,x)=>x&&typeof x==="object"&&!Array.isArray(x)?Object.fromEntries(Object.entries(x).sort()):x);
+const same=(a,b)=>stable(a)===stable(b),clone=v=>JSON.parse(JSON.stringify(v));
+const ikey=x=>x&&typeof x==="object"?x.id||(x.d?x.d+x.t:x.n)||stable(x):String(x);
+function merge(b,l,r){ /* keeps both devices' edits: b = last synced, l = this device, r = cloud */
+  if(same(l,b))return r;if(same(r,b))return l;
+  if(Array.isArray(l)&&Array.isArray(r)){const map=a=>new Map((a||[]).map(x=>[ikey(x),x])),B=map(b),L=map(l),R=map(r),out=[];
+    for(const k of new Set([...L.keys(),...R.keys()])){if(L.has(k)&&R.has(k))out.push(merge(B.get(k),L.get(k),R.get(k)));else{const v=L.has(k)?L.get(k):R.get(k);if(!B.has(k)||!same(v,B.get(k)))out.push(v)}}
+    return out}
+  if(l&&r&&typeof l==="object"&&typeof r==="object"){const o={};for(const k of new Set([...Object.keys(l),...Object.keys(r)])){const v=merge(b?.[k],l[k],r[k]);if(v!==undefined)o[k]=v}return o}
+  return l}
+const baseKey=()=>"malikram-home-journey:base:"+userId;
+let baseMem=null,chain=Promise.resolve(),ping=null;
+function getBase(){if(!baseMem){try{baseMem=JSON.parse(localStorage.getItem(baseKey()))}catch{}}return baseMem||{}}
+function setBase(v){baseMem=clone(v);try{localStorage.setItem(baseKey(),JSON.stringify(v))}catch{}}
+async function doSync(){
+  for(let t=0;t<5;t++){
+    const {data:row,error}=await sb.from("app_state").select("data,updated_at").eq("id","main").maybeSingle();
+    if(error)throw error;
+    const before=clone(S),m=row?merge(getBase(),before,row.data):before;
+    if(!row||!same(m,row.data)){
+      const u={data:m,updated_by:me,updated_at:new Date().toISOString()};
+      const res=row?await sb.from("app_state").update(u).eq("id","main").eq("updated_at",row.updated_at).select("id"):await sb.from("app_state").insert({id:"main",...u});
+      if(res.error)throw res.error;
+      if(row&&!res.data.length)continue; /* another device saved first: merge again */
+      if(ping)ping.send({type:"broadcast",event:"saved",payload:{}});
+    }
+    setBase(m);const after=merge(before,S,m),changed=!same(after,before);S=after;
+    cacheLocalState(S,new Date().toISOString(),saveT===null);
+    if(changed){if(["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName))pend=true;else render()}
+    return true}
+  return false}
+function persist(){cacheLocalState();return chain=chain.then(doSync).catch(e=>{toast("Cloud save failed; kept on this device. "+e.message);return false})}
 const hasOwn=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
-const copyData=value=>value==null?value:JSON.parse(JSON.stringify(value));
-const sameData=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-function entityKey(value){
-  if(value&&typeof value==="object"){
-    if(value.id!=null)return "id:"+value.id;
-    if(value.n!=null)return "n:"+value.n;
-    if(value.d&&value.t)return "log:"+value.d+":"+value.t+":"+String(value.by||"");
-  }
-  return "value:"+JSON.stringify(value);
-}
-function mergeCloudData(base,local,remote){
-  if(sameData(local,remote))return copyData(local);
-  if(sameData(local,base))return copyData(remote);
-  if(sameData(remote,base))return copyData(local);
-  if(Array.isArray(local)&&Array.isArray(remote)){
-    const b=Array.isArray(base)?base:[], bm=new Map(b.map(v=>[entityKey(v),v])), lm=new Map(local.map(v=>[entityKey(v),v])), rm=new Map(remote.map(v=>[entityKey(v),v]));
-    const keys=[...new Set([...rm.keys(),...lm.keys(),...bm.keys()])], merged=new Map();
-    for(const key of keys){
-      const hadB=bm.has(key),hasL=lm.has(key),hasR=rm.has(key),bv=bm.get(key),lv=lm.get(key),rv=rm.get(key);
-      if(!hasL&&!hasR)continue;
-      if(!hasL){if(!hadB||!sameData(rv,bv))merged.set(key,copyData(rv));continue}
-      if(!hasR){if(!hadB||!sameData(lv,bv))merged.set(key,copyData(lv));continue}
-      merged.set(key,mergeCloudData(bv,lv,rv));
-    }
-    return [...rm.keys(),...lm.keys()].filter((k,i,a)=>a.indexOf(k)===i&&merged.has(k)).map(k=>merged.get(k));
-  }
-  if(local&&remote&&typeof local==="object"&&typeof remote==="object"&&!Array.isArray(local)&&!Array.isArray(remote)){
-    const result={};
-    for(const key of new Set([...Object.keys(base||{}),...Object.keys(local),...Object.keys(remote)])){
-      const hasB=hasOwn(base||{},key),hasL=hasOwn(local,key),hasR=hasOwn(remote,key),bv=base?.[key],lv=local[key],rv=remote[key];
-      if(!hasL&&!hasR)continue;
-      if(!hasL){if(!hasB||!sameData(rv,bv))result[key]=copyData(rv);continue}
-      if(!hasR){if(!hasB||!sameData(lv,bv))result[key]=copyData(lv);continue}
-      result[key]=mergeCloudData(bv,lv,rv);
-    }
-    return result;
-  }
-  return copyData(local);
-}
-async function persist(){
-  const write=async()=>{
-    const {data,error:readError}=await sb.from("app_state").select("data,updated_at").eq("id","main").maybeSingle();
-    if(readError){toast("Could not check the latest cloud changes. Your edits remain on this device. "+readError.message);return false}
-    if(data?.data){
-      S=mergeCloudData(cloudBaseData,S,data.data);
-      cloudBaseData=copyData(data.data);
-    }
-    const updated_at=new Date(Math.max(Date.now(),(Date.parse(cloudUpdatedAt)||0)+1)).toISOString(),payload=copyData(S);
-    cacheLocalState(payload,updated_at);
-    const {error}=await sb.from("app_state").upsert({id:"main",data:payload,updated_by:me+"#"+clientId,updated_at});
-    if(error){toast("Cloud save failed; changes are saved on this device. "+error.message);return false}
-    cloudUpdatedAt=updated_at;cloudBaseData=payload;return true
-  };
-  const pending=persistQueue.then(write,write);persistQueue=pending.then(()=>undefined,()=>undefined);return pending
-}
-function applyCloudState(row){
-  if(!row||row.id!=="main"||!row.data)return false;
-  const updatedAt=row.updated_at||"";
-  if(updatedAt&&updatedAt<=cloudUpdatedAt)return false;
-  if(row.updated_by===me+"#"+clientId){cloudUpdatedAt=updatedAt||cloudUpdatedAt;cloudBaseData=copyData(row.data);return false}
-  const merged=mergeCloudData(cloudBaseData,S,row.data),needsWrite=!sameData(merged,row.data);
-  cloudUpdatedAt=updatedAt||new Date().toISOString();
-  cloudBaseData=copyData(row.data);S=merged;cloudFail=false;cacheLocalState(S,cloudUpdatedAt);
-  const l=S.log?.[0];toast(String(row.updated_by||"Someone").split("#")[0].split("@")[0]+": "+(l?l.t:"updated"));
-  if(["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName))pend=true;else render();
-  if(needsWrite)save();
-  return true;
-}
-async function refreshCloudState(){
-  if(!userId||refreshingCloud||document.visibilityState==="hidden")return;
-  refreshingCloud=true;
-  try{
-    const {data,error}=await sb.from("app_state").select("id,data,updated_by,updated_at").eq("id","main").maybeSingle();
-    if(error){cloudFail=true;return}
-    if(data){applyCloudState(data);cloudFail=false}
-    else cloudFail=true;
-  }finally{refreshingCloud=false}
-}
 function setSaveStatus(key,text){document.querySelectorAll("[data-save-status]").forEach(e=>{if(e.dataset.saveStatus===key){e.textContent=text;e.className="on"}})}
 function setNoteDraft(key, value){noteDrafts[key]=value;setSaveStatus(key,"Unsaved changes")}
 function pendingKeys(){return [...new Set([...Object.keys(noteDrafts),...Object.keys(pendingPhotos)])]}
@@ -219,21 +165,21 @@ async function saveSections(keys){
   savingChanges=true;
   try{
     for(const key of keys){
-      const [kind,id]=key.split(":",2), isRoom=kind==="room"||kind==="after", target=isRoom?room(id):S.props.find(p=>p.id===id);
+      const [kind,id]=key.split(":",2), find=()=>kind==="prop"?S.props.find(p=>p.id===id):room(id);let target=find();
       if(!target)throw new Error("Could not find the section to save.");
       const files=pendingPhotos[key]||[];
       while(files.length){
         const item=files[0], blob=await shrink(item.file);
         if(!blob)throw new Error("Could not prepare "+item.file.name+" for upload.");
-        const path=(isRoom?"rooms/"+id:target.id)+"/"+Date.now()+"-"+Math.random().toString(36).slice(2,7)+".jpg";
+        const path=(kind==="prop"?target.id:"rooms/"+id)+"/"+Date.now()+"-"+Math.random().toString(36).slice(2,7)+".jpg";
         const {error}=await sb.storage.from("photos").upload(path,blob,{contentType:"image/jpeg"});
         if(error)throw error;
-        const photosField=kind==="after"?"afterPhotos":"photos";(target[photosField]=target[photosField]||[]).push(path);files.shift();URL.revokeObjectURL(item.url);
-        note("Added a photo to "+(isRoom?RM[id].n:target.addr));
+        target=find();const f=kind==="after"?"afterPhotos":"photos";(target[f]=target[f]||[]).push(path);files.shift();URL.revokeObjectURL(item.url);
+        note("Added a photo to "+(kind==="prop"?target.addr:RM[id].n));
       }
       if(hasOwn(noteDrafts,key)){
-        const field=isRoom?"note":"notes", value=noteDrafts[key];
-        if(target[field]!==value){target[field]=value;note("Updated notes: "+(isRoom?RM[id].n:target.addr))}
+        const field=kind==="room"?"note":"notes", value=noteDrafts[key];
+        if(target[field]!==value){target[field]=value;note("Updated notes: "+(kind==="room"?RM[id].n:target.addr))}
         delete noteDrafts[key];
       }
       delete pendingPhotos[key];
@@ -244,9 +190,9 @@ async function saveSections(keys){
 }
 async function saveSection(key){clearTimeout(saveT);saveT=null;const ok=await saveSections([key]);setSaveStatus(key,ok?"✓ Saved":"Save failed");if(ok){toast("Photos and notes saved");render()}return ok}
 async function saveNow(){clearTimeout(saveT);saveT=null;const keys=pendingKeys(),ok=keys.length?await saveSections(keys):await persist();keys.forEach(key=>setSaveStatus(key,ok?"✓ Saved":"Save failed"));if(ok){toast("Changes saved");render()}return ok}
-function queuePhotos(key,input){const list=pendingPhotos[key]||(pendingPhotos[key]=[]);for(const file of input.files){if(!file.type.startsWith("image/")){toast("Choose an image file.");continue}list.push({file,url:URL.createObjectURL(file)})}if(list.length)setSaveStatus(key,"Unsaved photos");input.value="";if(key.startsWith("room:")||key.startsWith("after:"))drawSheet(true);else render()}
-function renderPendingPhotos(key){const propertyIndex=key.startsWith("prop:")?S.props.findIndex(p=>p.id===key.slice(5)):-1;return (pendingPhotos[key]||[]).map((item,i)=>`<div class="ph pending">${propertyIndex>=0?`<a class="property-photo" href="#property-details-${propertyIndex}" aria-label="View property details"><img src="${esc(item.url)}" alt="Photo ready to save: ${esc(item.file.name)}"></a>`:`<img src="${esc(item.url)}" alt="Photo ready to save: ${esc(item.file.name)}">`}<button type="button" aria-label="Remove unsaved photo" onclick="removePendingPhoto(this.closest('[data-pending-key]').dataset.pendingKey,${i})">&times;</button></div>`).join("")}
-function removePendingPhoto(key,index){const files=pendingPhotos[key]||[],item=files.splice(index,1)[0];if(item)URL.revokeObjectURL(item.url);if(!files.length){delete pendingPhotos[key];if(!hasOwn(noteDrafts,key))setSaveStatus(key,"")}if(key.startsWith("room:")||key.startsWith("after:"))drawSheet(true);else render()}
+function queuePhotos(key,input){const list=pendingPhotos[key]||(pendingPhotos[key]=[]);for(const file of input.files){if(!file.type.startsWith("image/")){toast("Choose an image file.");continue}list.push({file,url:URL.createObjectURL(file)})}if(list.length)setSaveStatus(key,"Unsaved photos");input.value="";if(!key.startsWith("prop:"))drawSheet(true);else render()}
+function renderPendingPhotos(key){return (pendingPhotos[key]||[]).map((item,i)=>`<div class="ph pending"><img src="${esc(item.url)}" alt="Photo ready to save: ${esc(item.file.name)}"><button type="button" aria-label="Remove unsaved photo" onclick="removePendingPhoto(this.closest('[data-pending-key]').dataset.pendingKey,${i})">&times;</button></div>`).join("")}
+function removePendingPhoto(key,index){const files=pendingPhotos[key]||[],item=files.splice(index,1)[0];if(item)URL.revokeObjectURL(item.url);if(!files.length){delete pendingPhotos[key];if(!hasOwn(noteDrafts,key))setSaveStatus(key,"")}if(!key.startsWith("prop:"))drawSheet(true);else render()}
 addEventListener("beforeunload",e=>{if(pendingKeys().length){e.preventDefault();e.returnValue=""}});
 const money = n => S.b.cur + Math.round(n).toLocaleString();
 const pay = b => {const L = b.price - b.dep, r = b.rate / 1200, n = b.term * 12;return L <= 0 ? 0 : r ? L * r / (1 - Math.pow(1 + r, -n)) : L / n};
@@ -260,55 +206,33 @@ async function boot(){
   const cached=readLocalState();
   const {data, error} = await sb.from("app_state").select("data,updated_at").eq("id", "main").maybeSingle();
   if(error&&!cached){$("#app").innerHTML = '<div class="card">Could not load: ' + esc(error.message) + '</div>';return}
-  cloudBaseData=data?.data?copyData(data.data):null;
-  cloudUpdatedAt=data?.updated_at||"";
   if(error){S=cached.data;toast("Cloud unavailable; showing the saved copy on this device.")}
-  else if(cached&&(!data||cached.updatedAt>(data.updated_at||""))){S=cached.data;await persist()}
-  else if(data){S=data.data;cacheLocalState(S,data.updated_at||new Date().toISOString())}
+  else if(cached&&(!data||cached.unsynced)){S=data?merge(getBase(),cached.data,data.data):cached.data;await persist()}
+  else if(data){S=data.data;const first=!localStorage.getItem(baseKey());setBase(S);
+    /* first run of this version: bring back properties only this device still has */
+    const lost=first&&cached?(cached.data.props||[]).filter(p=>!S.props.some(q=>q.id===p.id)):[];
+    if(lost.length){S.props.push(...lost);await persist()}else cacheLocalState(S,data.updated_at,true)}
   else {S=DEFAULT();await persist()}
+  if(!S.u4){S.u4=1;S.steps.forEach(s=>s.n=s.n.replace("Halifax","NatWest"));await persist()}
   if(!S.u1){S.u1 = 1;const v = S.props.find(p => p.id === "vickers");if(v){v.price = 360000;v.notes = (v.notes || "").replace("£350,000", "£360,000").replace("16 Dec 2026", "22/12/2026")}S.b.price = 360000;const o = S.steps.find(s => s.n === "Offer accepted");if(o){o.done = true;o.date = "2026-12-22"}note("Price updated to £360,000, accepted 22/12/2026");await persist()}
   if(!S.u2){S.u2 = 1;S.rooms=S.rooms||{};S.rooms.conservatory=S.rooms.conservatory||{};S.rooms.conservatory.note=CONSERVATORY_NOTES;note('Added the conservatory pond and planting plan');await persist()}
   if(!S.u3){S.rooms=S.rooms||{};for(const [k, plan] of Object.entries(AFTER_CHANGE_PLANS)){const r=S.rooms[k]=S.rooms[k]||{};if(!r.planV3)r.planV3=plan}if(S.rooms.conservatory.note===CONSERVATORY_NOTES)S.rooms.conservatory.note="";S.u3=1;note("Added Blueprint v3 plans to room notes");await persist()}
-  if(!S.u4){for(const step of S.steps)if(step.n==="Halifax mortgage valuation")step.n="NatWest mortgage valuation";S.u4=1;note("Updated mortgage valuation lender to NatWest");await persist()}
-  if(!S.u5){
-    if(S.b?.price===360000&&S.b.dep===37000)S.b.dep=18000;
-    const duty=S.costs?.find(c=>c.n==="Stamp duty"&&c.a===2500);if(duty)duty.a=3000;
-    if(S.costs&&!S.costs.some(c=>/Acorn AML/i.test(c.n)))S.costs.push({n:"Acorn AML check",a:108});
-    S.u5=1;note("Added the Complete Master Blueprint and updated purchase figures");await persist()
-  }
-  if(!S.u6){
-    S.rooms=S.rooms||{};
-    for(const [key,plan] of Object.entries(PDF_ROOM_PLANS)){const r=S.rooms[key]=S.rooms[key]||{};if(!r.planV4)r.planV4=plan}
-    S.u6=1;note("Distributed the master blueprint into the matching room plans");await persist()
-  }
-  if(!S.u7){
-    S.rooms=S.rooms||{};
-    for(const [key,plan] of Object.entries(PDF_ROOM_PLANS)){const r=S.rooms[key]=S.rooms[key]||{};if(!r.planV4)r.planV4=plan}
-    S.u7=1;note("Added master blueprint notes for every room");await persist()
-  }
-  sb.channel("state").on("postgres_changes", {event: "*", schema: "public", table: "app_state"}, p => applyCloudState(p.new))
-    .subscribe(status=>{if(status==="SUBSCRIBED"){cloudFail=false;refreshCloudState()}else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT")cloudFail=true});
-  addEventListener("focus",refreshCloudState);
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshCloudState()});
-  if(refreshInterval)clearInterval(refreshInterval);
-  refreshInterval=setInterval(refreshCloudState,5000);
+  sb.channel("state").on("postgres_changes",{event:"*",schema:"public",table:"app_state"},()=>pullCloud()).subscribe();
+  ping=sb.channel("sync-ping").on("broadcast",{event:"saved"},()=>pullCloud()).subscribe();
   const pc = sb.channel("presence", {config: {presence: {key: me}}});
   pc.on("presence", {event: "sync"}, () => {online = Object.keys(pc.presenceState()).filter(k => k !== me);updatePresence()})
     .subscribe(async s => {if(s === "SUBSCRIBED") await pc.track({at: Date.now()})});
   render();
 }
-function loginView(){$("#app").innerHTML = '<div class="card" style="max-width:380px;margin:12vh auto"><h1>Our Home Journey</h1><p class="sub">Your saved journey syncs across devices. Sign in with the same account to access it.</p><label>Email</label><input id="em" type="email" autocomplete="username"><label>Password</label><input id="pw" type="password" autocomplete="current-password"><div class="row"><button class="btn" onclick="login()">Sign in</button></div><div id="err" class="sub" style="margin-top:8px"></div></div>'}
+function loginView(){$("#app").innerHTML = '<div class="card" style="max-width:380px;margin:12vh auto"><h1>Our Home Journey</h1><label>Email</label><input id="em" type="email" autocomplete="username"><label>Password</label><input id="pw" type="password" autocomplete="current-password"><div class="row"><button class="btn" onclick="login()">Sign in</button></div><div id="err" class="sub" style="margin-top:8px"></div></div>'}
 async function login(){const {error} = await sb.auth.signInWithPassword({email: $("#em").value.trim(), password: $("#pw").value});if(error)$("#err").textContent = error.message;else boot()}
 async function out(){await sb.auth.signOut();location.reload()}
 window.addEventListener("focusout", () => setTimeout(() => {if(pend && !["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName)){pend = false;render()}}, 50));
 
 function tick(i, v){if(v) burst();const s = S.steps[i];s.done = v;if(v && !s.date) s.date = new Date().toISOString().slice(0, 10);note((v ? "Completed: " : "Reopened: ") + s.n);save();render()}
-function setStepDate(i,v){S.steps[i].date=v;save();render()}
 function addStep(){const e = $("#ns");if(!e.value.trim()) return;S.steps.push({n: e.value.trim(), done: false, date: ""});note("Added step: " + e.value.trim());save();render()}
 function delStep(i){note("Removed step: " + S.steps[i].n);S.steps.splice(i, 1);save();render()}
 function addProp(){const a = $("#p-a").value.trim();if(!a) return;S.props.unshift({id: "p" + Date.now(), addr: a, price: +$("#p-p").value || 0, beds: +$("#p-b").value || 0, link: $("#p-l").value.trim(), stat: $("#p-stat").value, notes: $("#p-notes").value.trim(), photos: []});note("Added property: " + a);save();render()}
-function cover(p){const src=(p.photos||[])[0]?purl(p.photos[0]):p.image||(p.id==="vickers"?PICS[1]:"");return src?`<button onclick="openProp('${esc(p.id)}')" style="border:0;padding:0;background:none;width:100%;cursor:pointer;margin-bottom:8px"><img src="${esc(src)}" alt="View details for ${esc(p.addr)}" style="width:100%;max-height:240px;object-fit:cover;border-radius:10px"></button>`:""}
-function openProp(id){const p=S.props.find(x=>x.id===id);if(!p)return;cur=null;const photos=(p.photos||[]).map(purl);if(id==="vickers")photos.push(...[1,2,3,4,5,6,7,8,9,10,11].map(n=>PICS[n]));else if(p.image)photos.push(p.image);$("#sbox").innerHTML=`<div class="row" style="margin:0"><h3 style="margin:0">${esc(p.addr)}</h3><button class="btn g" onclick="closeRoom()">Close</button></div><p><b>${p.price?money(p.price):""}</b>${p.beds?" · "+esc(p.beds)+" bed":""} · ${esc(p.stat)}</p><p style="white-space:pre-line">${esc(p.notes||"")}</p>${/^https?:/.test(p.link||"")?`<p><a href="${esc(p.link)}" target="_blank" rel="noopener">View the listing</a></p>`:""}<div class="gal" style="flex-wrap:wrap">${photos.map(src=>`<div class="ph"><img src="${esc(src)}" alt="Property photo" onclick="zoom(this.src)"></div>`).join("")}</div>`;$("#sheet").classList.add("show")}
 let importInFlight="", importedUrl="";
 async function importListing(){
   const url=$("#p-l").value.trim(), status=$("#import-status");
@@ -331,7 +255,7 @@ async function importListing(){
   }catch(error){status.textContent="Could not read this listing: "+error.message+" You can still enter the details manually.";importedUrl=""}
   finally{if(importInFlight===url)importInFlight=""}
 }
-function setProp(i, k, v){S.props[i][k] = v;if(k == "stat") note(S.props[i].addr + " is now: " + v);save();if(k == "stat"){render();saveNow()}}
+function setProp(i, k, v){S.props[i][k] = v;if(k == "stat") note(S.props[i].addr + " is now: " + v);save();if(k == "stat") render()}
 function delProp(i){note("Removed property: " + S.props[i].addr);S.props.splice(i, 1);save();render()}
 function shrink(f){return new Promise(res => {const im = new Image();im.onload = () => {const s = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement("canvas");c.width = im.width * s;c.height = im.height * s;c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);c.toBlob(res, "image/jpeg", .8)};im.src = URL.createObjectURL(f)})}
 function addPhotos(i, inp){queuePhotos("prop:"+S.props[i].id,inp)}
@@ -356,109 +280,54 @@ Plants: submerged/floating £18–£26; marginal baskets £28–£39; lily and r
 Trade labour: shell subtotal £1,180–£1,930. Materials subtotal £1,397–£2,261.</div></details>
 <p class="sub" style="margin-top:12px"><b>Hold point:</b> Do not order materials or start work until tenants have vacated, the RICS Level 2 survey is complete, legal completion has taken place, and structural/building-control and trade checks are satisfied. Dining and bathroom costs are not included.</p></div>`;
 
-const MASTER_PLAN_HTML = `<div class="card"><h2>12 Vickers Road, Erith, DA8 1PH</h2><p class="sub">Complete Master Blueprint · purchase, winter plant care, structural works, indoor styling and garden. Open the 3D House tab and choose a room to see its matching renovation and planting section. Planning figures and dates below are from the supplied blueprint; confirm current costs and professional requirements before committing.</p><div class="plan-note"><b>Property & aspect</b><div class="sub">About 898 sq ft internally. Southwest-facing front garden: about 10–12 × 14 ft (150 sq ft). Northeast-facing rear garden: about 46 × 14 ft (648 sq ft), with a 10 × 14 ft raised composite deck, central lawn and rear summerhouse/deck.</div></div></div>
-<div class="card"><h2>Phase 1 · Winter care & legal / mortgage completion · Dec 2026–Feb 2027</h2><h3>Legal and mortgage sequence</h3><div class="step"><span class="n"><b>Offer and AML · completed Dec 2026.</b> Offer £360,000 accepted through Acorn (Carly Whitewood); Lifetime Legal AML facial recognition £108 incl. VAT. Confirm the Memorandum of Sale reaches Birchall Blackburn Law and the property is marked SSTC on 4 Jan 2027.</span></div><div class="step"><span class="n"><b>Mortgage · submit Dec 2026 / Jan 2027.</b> Charles Cameron (Charlotte Chidley), NatWest 95% LTV: £342,000 loan and £18,000 deposit, no product or broker fee, free basic valuation, 20% annual penalty-free overpayments. On a 25-year term: 5-year fixed at 5.78%, quoted £2,157.75/month, or 2-year fixed at 5.75%, quoted £2,151.54/month. Confirm product choice and illustrations with the adviser.</span></div><div class="step"><span class="n"><b>Conveyancing and LISA · Jan–Feb 2027.</b> Birchall Blackburn Law, reference 638945/1. Legal fees £1,724.80 incl. VAT and £60 discount; first-time buyer SDLT £3,000; allow £150–£324 possible tenancy/lender extras. Submit the LISA Investor Declaration early.</span></div><div class="step"><span class="n"><b>RICS Level 2 survey · mid-Jan 2027.</b> Wait until tenants have left so the surveyor sees an empty home. Do not order renovation materials until both survey and legal completion are complete.</span></div><h3 style="margin-top:18px">Overwinter ordered plants · late Dec–Apr</h3><ul><li><b>8 Tête-à-Tête daffodils:</b> plant about 10 cm deep and 5–8 cm apart in drained balcony planters; water lightly only if compost is dry; keep away from poultry.</li><li><b>3 Fargesia murieliae ‘Rufa’ umbrella bamboo:</b> hardy and clump-forming; plant on the left rear boundary beside sheds/run when soil is workable, or hold in pots until completion.</li><li><b>Two 2–3 ft Canary Island date palms:</b> keep bright and frost-free until April/May.</li><li><b>Australian tree fern:</b> overwinter indoors in warm humidity until after May’s last frost.</li><li><b>Yucca, philodendrons and polka-dot plants:</b> bright indirect light indoors. <b>Sundew:</b> rain, distilled or deionised water only; avoid mineral-rich tap water.</li></ul></div>
-<div class="card"><h2>Phase 2 · Structural renovations & conservatory pond · after completion</h2><p class="sub">Do disruptive, dusty and plumbing work before decorating or landscaping. Confirm permissions, building control, structural design, drainage, ventilation and electrical work with qualified professionals.</p><h3>Whole-house sequence</h3><ul><li><b>Family bathroom (former Bedroom 3, 11 ft 6 in × 7 ft 10 in):</b> full bath, separate walk-in shower, WC, vanity and humidistat extractor. The proposed position is above the kitchen drainage stack; verify drainage route and retain Bedrooms 1 and 2.</li><li><b>Dining area (former shower room, 7 ft 9 in × 7 ft 6 in):</b> remove sanitaryware, level and insulate floor, open flow from kitchen, and install a structural lintel/opening with 1200 mm exterior-grade double-glazed French doors to the conservatory.</li><li><b>Conservatory / Shed 1 (4 ft 3 in × 3 ft 11 in):</b> retain brick walls and mono-pitch roof; proposed 600 × 600 mm (or 500 × 500 mm) triple-glazed rooflight, pitched flashing, insulated/skimmed ceiling and humidistat fan set around 60% RH.</li><li><b>Storage/laundry / Shed 2 (4 ft 3 in × 3 ft 11 in):</b> garden access, full-height insulated separation from conservatory, stacked washer/dryer and tool storage.</li></ul><h3>Direct-earth EPDM pond · build then cycle 6 weeks</h3><ol><li><b>Engineer/Building Control hold point:</b> before excavation, verify foundations, slab, services, damp proofing, waterproofing and structural suitability. Do not cut or excavate the house/conservatory floor until professionally approved. Blueprint concept: keep a 25–30 cm concrete margin from brick walls; pit about 75 × 65 × 45 cm (170–190 L) with sloped sides and a 15 cm shelf at 20 cm depth.</li><li><b>Base and liner:</b> firm earth, 2 cm damp sharp-sand blinding, heavy geotextile fleece and 2 × 2 m 1.0 mm EPDM liner.</li><li><b>Edge and finish:</b> fold liner over the concrete margin, secure a rounded river-boulder rim without puncturing liner, and finish about 1.2 m² of surrounding floor in natural slate. Have the detail checked for water ingress and safe loads.</li><li><b>Hardware:</b> washed 20–40 mm river cobbles, pre-soaked bogwood, OASE Filtral UVC 1500 (or Blagdon Inpond 5-in-1 2000), and 12 V IP68 warm-white 2700–3000 K underwater LED on a timer; use suitable RCD-protected electrical installation.</li><li><b>Weeks 1–3, plant and cycle:</b> dechlorinated water and filter starter (Tetra FilterActive or OASE BioKick). Deep floor: pygmy water lily, 2 bunches hornwort and curled pondweed. Shelf: dwarf sweet flags ‘Ogon’ and ‘Variegatus’, water mint and marsh marigold in mesh baskets. Surface/rim: frogbit, maidenhair fern and creeping Jenny ‘Aurea’.</li><li><b>Weeks 4–6, livestock:</b> do not stock until tests show ammonia 0 and nitrite 0. Blueprint stocking proposal: 10 cherry shrimp, 5 long-fin and 3 golden white cloud mountain minnows at week 4; 5 Youkihi orange and 3 platinum white medaka at week 6. Confirm pond volume, temperature, water parameters, compatibility and humane stocking with an aquatic specialist first.</li></ol></div>
-<div class="card"><h2>Phase 3 · Indoor plants & scent · after painting and wet trades</h2><ul><li><b>Living room, southwest bay:</b> owned Bird of Paradise; Madagascar jasmine (to buy); ordered 50 cm yucca; 1–2 Birkin/Imperial philodendrons. Keep jasmine still once buds form.</li><li><b>Sunny dining/kitchen sill:</b> scented-leaf geranium ‘Attar of Roses’ (to buy), Sundew and spring pots of ginger, turmeric, lemongrass and ‘Apache’ chilli. Sundew gets the brightest sill and rainwater only.</li><li><b>Humid family bathroom:</b> Hoya carnosa/bella (to buy), 3 ordered polka-dot plants, ‘Fun Bun’ philodendron; tree fern stays indoors over winter.</li><li><b>Bedroom 1 or 2 doorway:</b> owned 5 ft golden pothos on a bright dresser/plinth; guide vines over architrave using clear leaf clips, clipping stems rather than aerial roots.</li><li><b>Unheated conservatory pond corners:</b> Kentia palm, umbrella papyrus and Boston fern; place clear of French-door swing and keep pond conditions suitable for the selected livestock.</li></ul></div>
-<div class="card"><h2>Phase 4 · Front garden & entrance · prepare Jan–Mar, plant Apr–May 2027</h2><p>Southwest-facing, about 10–12 × 14 ft. Keep the neighbour’s doorway and access clear.</p><ol><li><b>Prepare soil and wires (Jan–Mar):</b> 6–8 bags of 25 L loam topsoil, 4–5 × 20 kg horticultural grit, 4–5 × 20 kg pea shingle and stainless wire trellis. Improve the top 20–25 cm of heavy clay along the inside wall/right path edge; use 2:1 topsoil to grit, mound 5–10 cm above path and set wall wires 30–35 cm apart over the left pier/door arch.</li><li><b>Plant (Apr–May):</b> 15 English lavender ‘Hidcote’ or ‘Munstead’, spaced 30–35 cm with 3–5 cm pea-shingle mulch; star jasmine at the left pier; owned 3 ft Mexican fan palm in a 45–50 cm terracotta pot, centre-right of gravel bed.</li></ol></div>
-<div class="card"><h2>Phase 5 · Rear garden, food planters & three Silkies · spring 2027</h2><p>Northeast-facing, about 46 × 14 ft. Protect existing roses, crops and poultry with separated zones.</p><ul><li><b>Zone 1 · raised composite deck, 10 × 14 ft:</b> flank steps with two Canary palms; tree fern in the shaded white-outbuilding corner in May; ginger, turmeric, lemongrass and Cayenne/Jalapeño pots along sunny right fence.</li><li><b>Zone 2 · lawn threshold/right border:</b> dried woven willow arch at deck-step foot; pedestal bird bath and shepherd’s-crook feeder forward beside right roses, well away from Silkies for avian-flu biosecurity.</li><li><b>Zone 3 · sunny right side:</b> 3 lined wooden trellis planters about 120 × 50 × 50 cm with 150–180 cm trellises, filled 60/40 compost/topsoil. Planter 1: ‘Sungold’ cordon tomato, aubergine and basil. Planter 2: spring garlic (Feb/Mar), coriander and caraway (Apr/May). Planter 3: bay, rosemary, salad greens and radishes. Keep crops protected from poultry.</li><li><b>Zone 4 · shadier rear-left/summerhouse deck:</b> 3 umbrella bamboo; PawHut coop (92 × 64 × 69 cm) on deck with drip tray; gentle non-slip ramp to 6 × 4 ft clear-roofed weldmesh run on rear-left lawn, 40 cm fox anti-dig skirt and hardwood chips. Three Silkie bantams, supervised free-ranging only; register the flock on the free GOV.UK Poultry Register and check current poultry guidance.</li></ul></div>
-<div class="card"><h2>Phase 6 · Consolidated budget & shopping list</h2><div class="step"><span class="n"><b>Purchase:</b> £18,000 deposit + £3,000 first-time-buyer SDLT + £1,724.80 solicitor + £108 AML + about £450–£600 survey.</span><b>PDF estimate: £5,300–£5,650 fees/tax plus deposit</b></div><div class="step"><span class="n"><b>Conservatory and direct-earth pond:</b> triple-glazed rooflight, doors/lintel, PIR insulation, fan, slate, EPDM, filter, boulders, plants and livestock.</span><b>£2,577–£4,191 trades<br>£1,927–£3,091 DIY-heavy</b></div><div class="step"><span class="n"><b>Front garden and indoor scented plants:</b> lavender, jasmine, wire, soil, grit, shingle, pot, Madagascar jasmine, geranium and Hoya.</span><b>£320–£450</b></div><div class="step"><span class="n"><b>Rear planters, arch and 3 Silkies:</b> 3 planters, compost, arch, bird bath/feeder, coop, 6 × 4 ft run, weldmesh skirt, bedding and birds.</span><b>£680–£980</b></div><div class="row"><b>Total estimated project outlay</b><b>£26,877–£29,271</b></div><p class="sub">The blueprint compares this estimate with £37,000 savings. It excludes bathroom and dining-room trade fit-out; confirm tax, lender, legal, survey and contractor figures before relying on estimates. Optional later upgrades: 100 L rainwater butt, warm deck festoon lights, outdoor cold tap/hose reel and bay-window storage bench.</p></div>`;
-
 const VIEWS = {
-journey: () => `<div class="card">${S.steps.map((s,i)=>({s,i})).sort((a,b)=>{const ad=a.s.date||"9999-12-31",bd=b.s.date||"9999-12-31";return ad.localeCompare(bd)||a.i-b.i}).map(({s,i},displayIndex) => `<div class="step rv ${s.done ? "done" : ""}"><span class="code">J ${String(displayIndex + 1).padStart(2, "0")}</span><input type="checkbox" aria-label="Done: ${esc(s.n)}" ${s.done ? "checked" : ""} onchange="tick(${i},this.checked)"><span class="n">${esc(s.n)}</span><input type="date" value="${esc(s.date)}" onchange="setStepDate(${i},this.value)"><button class="btn g" onclick="delStep(${i})">&times;</button></div>`).join("")}<div class="row"><input id="ns" placeholder="Add a step"><button class="btn" onclick="addStep()">Add</button></div></div>`,
-plan: () => MASTER_PLAN_HTML,
+journey: () => `<div class="card">${S.steps.map((s, i) => `<div class="step rv ${s.done ? "done" : ""}"><span class="code">J ${String(i + 1).padStart(2, "0")}</span><input type="checkbox" aria-label="Done: ${esc(s.n)}" ${s.done ? "checked" : ""} onchange="tick(${i},this.checked)"><span class="n">${esc(s.n)}</span><input type="date" value="${esc(s.date)}" onchange="S.steps[${i}].date=this.value;save();pend=true"><button class="btn g" onclick="delStep(${i})">&times;</button></div>`).join("")}<div class="row"><input id="ns" placeholder="Add a step"><button class="btn" onclick="addStep()">Add</button></div></div>`,
 props: () => `<div class="card"><h2>Add a property</h2><div><label>Zoopla or Rightmove link</label><input id="p-l" type="url" placeholder="Paste a listing URL" onchange="importListing()"><div class="row"><button class="btn g" onclick="importListing()">Fetch listing details</button><span id="import-status" class="sub" aria-live="polite"></span></div></div><div class="grid"><div><label>Address</label><input id="p-a"></div><div><label>Price (£)</label><input id="p-p" type="number"></div><div><label>Bedrooms</label><input id="p-b" type="number"></div><div><label>Status</label><select id="p-stat">${STAT.map(s => `<option>${s}</option>`).join("")}</select></div></div><label>Listing description / notes</label><textarea id="p-notes" placeholder="Filled from the listing when available; edit as needed"></textarea><div class="row"><button class="btn" onclick="addProp()">Save property</button></div></div>` +
-  S.props.map((p, i) => `<div class="card rv" data-pending-key="${esc("prop:"+p.id)}">${cover(p)}<div class="row" id="property-details-${i}" style="margin:0"><b>${esc(p.addr)}</b><span class="sub">${p.price ? money(p.price) : ""}${p.beds ? " · " + p.beds + " bed" : ""}</span></div><select style="margin:8px 0" onchange="setProp(${i},'stat',this.value)">${STAT.map(s => `<option${s == p.stat ? " selected" : ""}>${s}</option>`).join("")}</select>${p.link ? `<div class="sub"><a href="${esc(p.link)}" target="_blank" rel="noopener">Listing link</a></div>` : ""}<div class="sub">Photos and notes save to the cloud automatically a few seconds after you add them.</div><div class="gal">${(p.photos || []).map((x, j) => `<div class="ph"><a class="property-photo" href="#property-details-${i}" aria-label="View details for ${esc(p.addr)}"><img src="${esc(purl(x))}" alt="Photo of ${esc(p.addr)}" loading="lazy"></a><button onclick="delPhoto(${i},${j})" aria-label="Remove photo">&times;</button></div>`).join("")}${renderPendingPhotos("prop:"+p.id)}<label class="add">📷 Add photos<input type="file" accept="image/*" multiple hidden onchange="queuePhotos(this.closest('.card').dataset.pendingKey,this)"></label></div><label>Notes <span class="sub" data-save-status="${esc("prop:"+p.id)}"></span></label><textarea oninput="setNoteDraft(this.closest('.card').dataset.pendingKey,this.value)">${esc(hasOwn(noteDrafts,"prop:"+p.id)?noteDrafts["prop:"+p.id]:p.notes)}</textarea><div class="row"><button class="btn" onclick="saveSection(this.closest('.card').dataset.pendingKey)">Save photos & notes</button><button class="btn g" onclick="delProp(${i})">Remove</button></div></div>`).join(""),
+  S.props.map((p, i) => `<div class="card rv" data-pending-key="${esc("prop:"+p.id)}">${cover(p)}<div class="row" style="margin:0"><b>${esc(p.addr)}</b><span class="sub">${p.price ? money(p.price) : ""}${p.beds ? " · " + p.beds + " bed" : ""}</span></div><select style="margin:8px 0" onchange="setProp(${i},'stat',this.value)">${STAT.map(s => `<option${s == p.stat ? " selected" : ""}>${s}</option>`).join("")}</select>${p.link ? `<div class="sub"><a href="${esc(p.link)}" target="_blank" rel="noopener">Listing link</a></div>` : ""}<div class="sub">Photos and notes save to the cloud automatically a few seconds after you add them.</div><div class="gal">${(p.photos || []).map((x, j) => `<div class="ph"><img src="${esc(purl(x))}" alt="Photo of ${esc(p.addr)}" loading="lazy"><button onclick="delPhoto(${i},${j})" aria-label="Remove photo">&times;</button></div>`).join("")}${renderPendingPhotos("prop:"+p.id)}<label class="add">📷 Add photos<input type="file" accept="image/*" multiple hidden onchange="queuePhotos(this.closest('.card').dataset.pendingKey,this)"></label></div><label>Notes <span class="sub" data-save-status="${esc("prop:"+p.id)}"></span></label><textarea oninput="setNoteDraft(this.closest('.card').dataset.pendingKey,this.value)">${esc(hasOwn(noteDrafts,"prop:"+p.id)?noteDrafts["prop:"+p.id]:p.notes)}</textarea><div class="row"><button class="btn" onclick="saveSection(this.closest('.card').dataset.pendingKey)">Save photos & notes</button><button class="btn g" onclick="delProp(${i})">Remove</button></div></div>`).join(""),
 budget: () => {const b = S.b, tot = S.costs.reduce((a, c) => a + (+c.a || 0), 0);return `<div class="card"><h2>Budget and monthly payment</h2><div class="grid">${[["cur","Currency"],["price","Price"],["dep","Deposit"],["rate","Interest rate %"],["term","Term (years)"]].map(([k, l]) => `<div><label>${l}</label><input value="${esc(b[k])}" ${k == "cur" ? "" : 'type="number" step="any"'} onchange="setB('${k}',this.value)"></div>`).join("")}</div><div class="grid" style="margin-top:14px"><div><div class="sub">Loan</div><div class="big">${money(Math.max(b.price - b.dep, 0))}</div></div><div><div class="sub">Deposit share</div><div class="big">${b.price ? Math.round(b.dep / b.price * 100) : 0}%</div></div><div><div class="sub">Monthly payment</div><div class="big">${money(pay(b))}</div></div></div></div><div class="card"><h2>Other costs</h2>${S.costs.map((c, i) => `<div class="step"><span class="n">${esc(c.n)}</span><b>${money(+c.a)}</b><button class="btn g" onclick="delCost(${i})">&times;</button></div>`).join("")}<div class="row"><input id="c-n" placeholder="Cost"><input id="c-a" type="number" placeholder="Amount" style="width:130px"><button class="btn" onclick="addCost()">Add</button></div><div class="row"><b>Total</b><b>${money(tot)}</b></div></div>`},
 house: () => HOUSE_HTML,
 log: () => `<div class="card"><h2>Add a note</h2><textarea id="l-t" placeholder="Decision made, call with the adviser..."></textarea><div class="row"><button class="btn" onclick="addLog()">Save note</button><button class="btn g" onclick="exportData()">Download backup</button></div></div><div class="card"><h2>History</h2>${S.log.map(l => {const d = new Date(l.d);return `<div class="log"><time>${d.toLocaleDateString()} ${d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})} · ${esc((l.by || "").split("@")[0])}</time>${esc(l.t)}</div>`}).join("")}</div>`
 };
 
 /* ---------- 3D house ---------- */
-let T3 = {}, online = [], houseMode = "now", modeClicked = false;
+let T3 = {}, online = [];
 var RM={
-front:{n:"Front garden",f:0,x:0.4,z:-3,w:3.9,d:2.1,c:0x777a68,ph:[0],t:"Front garden and entrance",slab:1},
-reception:{n:"Reception room",f:0,x:0.8,z:-0.87,w:3.52,d:5.07,c:0xb5aa98,ph:[2],t:"16ft 8in (into bay) x 11ft 7in"},
-kitchen:{n:"Kitchen",f:0,x:0,z:4.2,w:4.32,d:2.57,c:0xb4a897,ph:[1,6],t:"14ft 2in x 8ft 5in"},
-shower:{n:"Dining area",f:0,x:0,z:6.77,w:2.36,d:2.29,c:0xb7afa4,ph:[9],t:"7ft 9in x 7ft 6in. Converted from the shower room."},
-conservatory:{n:"Conservatory (first shed)",f:0,x:0,z:9.06,w:1.3,d:1.2,c:0x969b8d,ph:[11],t:"4ft 3in x 3ft 11in. Planned: double doors from the dining area, a rooflight and an indoor pond."},
-laundry:{n:"Laundry and storage (second shed)",f:0,x:0,z:10.26,w:1.3,d:1.2,c:0x9c9b95,ph:[],t:"4ft 3in x 3ft 11in. Planned: laundry or storage."},
-garden:{n:"Garden",f:0,x:0,z:11.5,w:4.3,d:14,c:0x718065,ph:[4,5,10],t:"About 45ft 11in x 14ft 1in, with two small sheds",slab:1},
-bed1:{n:"Bedroom 1",f:1,x:0,z:0,w:4.32,d:3.27,c:0xb9a79f,ph:[3],t:"14ft 2in x 10ft 9in"},
-landing:{n:"Stairs and landing",f:1,x:0,z:3.27,w:1.53,d:3.7,c:0xaaa69e,ph:[],t:"Stairs down to the ground floor"},
-bed2:{n:"Bedroom 2",f:1,x:1.53,z:3.27,w:2.79,d:3.7,c:0xb2b39f,ph:[7],t:"12ft 2in x 9ft 2in"},
-bed3:{n:"Family bathroom",f:1,x:0,z:6.97,w:2.38,d:3.5,c:0xaab8b8,ph:[8],t:"11ft 6in x 7ft 10in. Converted from Bedroom 3."}};
+front:{n:"Front garden",f:0,x:0.4,z:-3,w:3.9,d:2.1,c:0x8fbf8f,ph:[0],t:"Front garden and entrance",slab:1},
+reception:{n:"Reception room",f:0,x:0.8,z:-0.87,w:3.52,d:5.07,c:0xe0a458,ph:[2],t:"16ft 8in (into bay) x 11ft 7in"},
+kitchen:{n:"Kitchen",f:0,x:0,z:4.2,w:4.32,d:2.57,c:0xd9c9a8,ph:[1,6],t:"14ft 2in x 8ft 5in"},
+shower:{n:"Dining area",f:0,x:0,z:6.77,w:2.36,d:2.29,c:0xd9c9a8,ph:[9],t:"7ft 9in x 7ft 6in. Converted from the shower room."},
+conservatory:{n:"Conservatory (first shed)",f:0,x:0,z:9.06,w:1.3,d:1.2,c:0x9ccf9a,ph:[11],t:"4ft 3in x 3ft 11in. Planned: double doors from the dining area, a rooflight and an indoor pond."},
+laundry:{n:"Laundry and storage (second shed)",f:0,x:0,z:10.26,w:1.3,d:1.2,c:0xcfc7bb,ph:[],t:"4ft 3in x 3ft 11in. Planned: laundry or storage."},
+garden:{n:"Garden",f:0,x:0,z:11.5,w:4.3,d:14,c:0x7fae6f,ph:[4,5,10],t:"About 45ft 11in x 14ft 1in, with two small sheds",slab:1},
+bed1:{n:"Bedroom 1",f:1,x:0,z:0,w:4.32,d:3.27,c:0xe6b8a8,ph:[3],t:"14ft 2in x 10ft 9in"},
+landing:{n:"Stairs and landing",f:1,x:0,z:3.27,w:1.53,d:3.7,c:0xcfc7bb,ph:[],t:"Stairs down to the ground floor"},
+bed2:{n:"Bedroom 2",f:1,x:1.53,z:3.27,w:2.79,d:3.7,c:0xc8d6a8,ph:[7],t:"12ft 2in x 9ft 2in"},
+bed3:{n:"Family bathroom",f:1,x:0,z:6.97,w:2.38,d:3.5,c:0x9fc3d6,ph:[8],t:"11ft 6in x 7ft 10in. Converted from Bedroom 3."}};
 function cam3(){const t=T3;t.cam.position.set(t.tg.x+t.d*Math.sin(t.ph)*Math.sin(t.th),t.tg.y+t.d*Math.cos(t.ph),t.tg.z-t.d*Math.sin(t.ph)*Math.cos(t.th));t.cam.lookAt(t.tg);t.r.render(t.sc,t.cam)}
 function setFloor(m){if(!T3.ready)return;T3.g[0].visible=m!="1";T3.g[1].visible=m!="0";T3.g[1].position.y=m=="both"?3.4:0}
-function selRoom(k){if(!T3.ready)return;const m=RM[k];T3.selectedRoom=k;if((m.f==1&&!T3.g[1].visible)||(m.f==0&&!T3.g[0].visible))setFloor("both");
+function selRoom(k){if(!T3.ready)return;const m=RM[k];if((m.f==1&&!T3.g[1].visible)||(m.f==0&&!T3.g[0].visible))setFloor("both");
   Object.keys(RM).forEach(j=>RM[j].mesh.material.emissive.setHex(j==k?0x66401a:0));
   $("#rpanel").innerHTML='<h3 style="margin:14px 0 2px">'+esc(m.n)+'</h3><div class="sub">'+esc(m.t)+'</div>'}
-function M(c,o){return new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:0.84},o||{}))}
+function M(c,o){return new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.85},o||{}))}
 function BX(g,w,h,d,c,x,y,z,o){var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(c,o));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);return m}
 function CY(g,rt,rb,h,c,x,y,z){var m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,12),M(c));m.position.set(x,y,z);m.castShadow=true;g.add(m);return m}
 function SP(g,r,c,x,y,z,sx,sy,sz){var m=new THREE.Mesh(new THREE.SphereGeometry(r,12,10),M(c));m.position.set(x,y,z);m.scale.set(sx||1,sy||1,sz||1);m.castShadow=true;g.add(m);return m}
-function floorMaterial(k,color,w,d){
- var cv=document.createElement("canvas");cv.width=256;cv.height=256;var c=cv.getContext("2d"),base="#"+color.toString(16).padStart(6,"0");c.fillStyle=base;c.fillRect(0,0,256,256);
- if(k==="garden"){
-  for(var i=0;i<900;i++){var x=(i*73)%256,y=(i*139)%256;c.fillStyle=i%3?"rgba(45,76,43,.13)":"rgba(220,226,179,.12)";c.fillRect(x,y,1+(i%3),1+(i%2))}
- }else if(k==="front"||k==="shower"||k==="conservatory"||k==="laundry"||k==="bed3"){
-  c.strokeStyle=k==="front"?"rgba(95,87,72,.25)":"rgba(88,91,88,.23)";c.lineWidth=2;
-  for(var y=0;y<=256;y+=48){c.beginPath();c.moveTo(0,y);c.lineTo(256,y);c.stroke();var shift=(Math.floor(y/48)%2)*32;for(var x=shift;x<=256;x+=64){c.beginPath();c.moveTo(x,y);c.lineTo(x,y+48);c.stroke()}}
- }else{
-  for(var y=0;y<256;y+=48){c.fillStyle=y%96?"rgba(112,82,55,.14)":"rgba(232,218,194,.16)";c.fillRect(0,y,256,46);c.strokeStyle="rgba(81,62,47,.23)";c.lineWidth=2;c.beginPath();c.moveTo(0,y+47);c.lineTo(256,y+47);c.stroke();var offset=(Math.floor(y/48)%2)*55;for(var x=offset;x<256;x+=110){c.beginPath();c.moveTo(x,y);c.lineTo(x,y+46);c.stroke()}}
- }
- var tex=new THREE.CanvasTexture(cv);tex.wrapS=THREE.RepeatWrapping;tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(Math.max(1,w*1.6),Math.max(1,d*1.6));tex.anisotropy=4;if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
- return new THREE.MeshStandardMaterial({map:tex,roughness:0.94})
-}
 function init3D(){
  if(T3.ready||typeof THREE==="undefined")return;
  var box=document.getElementById("c3d"),W=box.clientWidth,H=box.clientHeight;
- var r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(window.devicePixelRatio||1,2));r.setSize(W,H);r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;if(THREE.sRGBEncoding)r.outputEncoding=THREE.sRGBEncoding;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.08;box.appendChild(r.domElement);
+ var r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(window.devicePixelRatio||1,2));r.setSize(W,H);r.shadowMap.enabled=true;box.appendChild(r.domElement);
  var sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(38,W/H,0.1,300);
- sc.background=new THREE.Color(0xe4e8e4);sc.fog=new THREE.Fog(0xe4e8e4,70,130);sc.add(new THREE.HemisphereLight(0xf4f5ee,0x77766c,0.9));sc.add(new THREE.AmbientLight(0xffffff,0.28));var dl=new THREE.DirectionalLight(0xfff2dd,1.35);dl.position.set(-10,24,-12);dl.castShadow=true;dl.shadow.mapSize.set(2048,2048);var sh=dl.shadow.camera;sh.left=-24;sh.right=24;sh.top=24;sh.bottom=-24;sh.far=90;sc.add(dl);
+ sc.add(new THREE.AmbientLight(0xffffff,0.3));var dl=new THREE.DirectionalLight(0xfff2dd,0.7);dl.position.set(-10,24,-12);dl.castShadow=true;dl.shadow.mapSize.set(2048,2048);var sh=dl.shadow.camera;sh.left=-24;sh.right=24;sh.top=24;sh.bottom=-24;sh.far=90;sc.add(dl);
  var g0=new THREE.Group(),g1=new THREE.Group(),n0=new THREE.Group(),a0=new THREE.Group(),n1=new THREE.Group(),a1=new THREE.Group(),roof=new THREE.Group();
  sc.add(g0);sc.add(g1);g0.add(n0);g0.add(a0);g1.add(n1);g1.add(a1);g1.add(roof);roof.visible=false;
- T3={ready:1,r:r,sc:sc,cam:cam,g:[g0,g1],n:[n0,n1],a:[a0,a1],roof:roof,meshes:[],fish:[],pads:[],th:0.55,ph:0.95,d:46,tg:new THREE.Vector3(2.2,1,9.5),mode:houseMode};
+ T3={ready:1,r:r,sc:sc,cam:cam,g:[g0,g1],n:[n0,n1],a:[a0,a1],roof:roof,meshes:[],fish:[],pads:[],th:0.55,ph:0.95,d:46,tg:new THREE.Vector3(2.2,1,9.5),mode:"now"};
  Object.keys(RM).forEach(function(k){var m=RM[k],g=m.f?g1:g0;
-  var fl=new THREE.Mesh(new THREE.BoxGeometry(m.w,0.12,m.d),floorMaterial(k,m.c,m.w,m.d));fl.position.set(m.x+m.w/2,0,m.z+m.d/2);fl.receiveShadow=true;fl.userData.k=k;g.add(fl);T3.meshes.push(fl);m.mesh=fl;
+  var fl=new THREE.Mesh(new THREE.BoxGeometry(m.w,0.12,m.d),M(m.c));fl.position.set(m.x+m.w/2,0,m.z+m.d/2);fl.receiveShadow=true;fl.userData.k=k;g.add(fl);T3.meshes.push(fl);m.mesh=fl;
   if(!m.slab){var h=1.3,t=0.12,wc=0xf4efe6;
-   if(k!=="shower"&&k!=="conservatory")BX(g,m.w,h,t,wc,m.x+m.w/2,h/2,m.z);
-   if(k!=="kitchen"&&k!=="shower")BX(g,m.w,h,t,wc,m.x+m.w/2,h/2,m.z+m.d);
-   BX(g,t,h,m.d,wc,m.x,h/2,m.z+m.d/2);BX(g,t,h,m.d,wc,m.x+m.w,h/2,m.z+m.d/2)}
-  var cv=document.createElement("canvas");cv.width=256;cv.height=64;var cx=cv.getContext("2d");cx.fillStyle="rgba(250,250,247,.88)";cx.fillRect(4,8,248,48);cx.strokeStyle="rgba(76,82,76,.38)";cx.strokeRect(4,8,248,48);cx.font="600 22px system-ui,sans-serif";cx.textAlign="center";cx.fillStyle="#343a35";cx.fillText(m.n.length>26?m.n.split(" (")[0]:m.n,128,42);
-  var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),depthTest:false}));sp.scale.set(m.w<2?2.2:3.2,m.w<2?0.55:0.8,1);sp.position.set(m.x+m.w/2,m.slab?0.7:1.9+(m.w<2&&m.z>10?0.6:0),m.z+m.d/2);g.add(sp);m.cv=cv;m.sp=sp});
- var GL={transparent:true,opacity:0.5};
- BX(g0,0.9,1.2,0.1,0x1f3a5f,1.25,0.7,-0.9);BX(g0,1.6,0.75,0.08,0x9fd0ee,3.0,0.85,-0.9,GL);BX(g1,1.1,0.8,0.08,0x9fd0ee,1.1,0.85,-0.02,GL);BX(g1,1.1,0.8,0.08,0x9fd0ee,3.2,0.85,-0.02,GL);
- var sl=0x59606b,L=Math.atan(1.6/2.16);
- var p1=BX(roof,2.9,0.1,11.5,sl,1.03,2.1,4.8);p1.rotation.z=L;var p2=BX(roof,2.9,0.1,11.5,sl,3.29,2.1,4.8);p2.rotation.z=-L;
- BX(roof,0.25,0.14,11.5,0x3d4249,2.16,2.92,4.8);BX(roof,0.55,1.6,0.55,0xa65a3f,0.55,2.75,4.8);BX(roof,0.55,1.6,0.55,0xa65a3f,3.8,2.75,4.8);
- BX(roof,0.82,0.06,0.82,0x565c59,1.0,2.17,9.58);BX(roof,0.68,0.025,0.68,0x9fc8d0,1.0,2.22,9.58,{transparent:true,opacity:0.68,roughness:0.2});
- BX(n0,4.32,1.3,0.12,0xf4efe6,2.16,0.65,6.77);
- BX(a0,1.96,1.3,0.12,0xf4efe6,3.34,0.65,6.77);
- BX(n0,2.36,1.3,0.12,0xf4efe6,1.18,0.65,9.06);
- BX(a0,0.55,1.3,0.12,0xf4efe6,0.275,0.65,9.06);BX(a0,0.55,1.3,0.12,0xf4efe6,2.085,0.65,9.06);
- BX(a0,1.22,0.09,0.08,0x8a6a4a,0.91,1.27,9.06);BX(a0,0.08,1.18,0.08,0x8a6a4a,0.30,0.67,9.06);BX(a0,0.08,1.18,0.08,0x8a6a4a,1.52,0.67,9.06);BX(a0,0.06,1.18,0.08,0x8a6a4a,0.91,0.67,9.06);
- BX(a0,0.5,0.85,0.025,0x9fc8d0,0.61,0.73,9.06,{transparent:true,opacity:0.48,roughness:0.2});BX(a0,0.5,0.85,0.025,0x9fc8d0,1.21,0.73,9.06,{transparent:true,opacity:0.48,roughness:0.2});
- CY(a0,0.025,0.025,0.2,0xa58a63,0.86,0.75,9.0);CY(a0,0.025,0.025,0.2,0xa58a63,0.96,0.75,9.0);
- BX(g0,2.0,0.45,0.85,0x554b41,2.6,0.3,3.5);BX(g0,2.0,0.55,0.2,0x554b41,2.6,0.65,3.95);BX(g0,2.3,0.02,1.4,0xb7b5aa,2.6,0.08,2.2);BX(g0,1.0,0.3,0.55,0x8a6a4a,2.6,0.25,2.3);
- CY(a0,0.11,0.13,0.26,0x927c5e,1.15,0.14,0.3);SP(a0,0.25,0x4f7650,1.15,0.55,0.3,0.68,1.5,0.68);SP(a0,0.16,0x628b5b,1.02,0.78,0.25,0.7,1.2,0.7);SP(a0,0.16,0x628b5b,1.28,0.72,0.35,0.7,1.2,0.7);
- [[3.5,5.55],[3.85,5.55],[4.05,5.75]].forEach(function(p,i){CY(a0,0.08,0.1,0.18,0x927c5e,p[0],0.1,p[1]);SP(a0,0.13,i===1?0x9d645c:0x50774b,p[0],0.32,p[1],0.75,1.1,0.75)});
- BX(g0,3.8,0.55,0.6,0xf1ece1,2.1,0.35,6.45);BX(g0,3.9,0.06,0.62,0x9a6b3d,2.1,0.65,6.45);BX(g0,0.6,0.55,1.6,0xf1ece1,4.0,0.35,5.1);BX(g0,0.6,0.06,1.6,0x9a6b3d,4.0,0.65,5.1);
- BX(g1,1.6,0.4,2.0,0xefe6dc,2.2,0.3,1.7);BX(g1,1.6,0.6,0.15,0x8a6a4a,2.2,0.6,0.75);BX(g1,1.5,0.4,1.9,0xdfe4d6,3.0,0.3,5.2);BX(g1,1.5,0.6,0.15,0x8a6a4a,3.0,0.6,4.3);
- BX(n0,0.9,0.1,0.9,0xe9eef0,0.7,0.1,8.4);BX(n0,0.4,0.4,0.6,0xffffff,1.8,0.3,8.7);BX(n0,1.2,0.04,0.6,0xcfc7bb,1.7,1.35,10.3,{});BX(n1,1.0,0.35,1.9,0xdfd9f2,1.0,0.3,8.7);
- BX(a0,1.3,0.06,0.8,0x8a6a4a,1.2,0.62,7.9);BX(a0,0.2,0.55,0.2,0x6b4f35,1.2,0.35,7.9);[[0.6,7.3],[1.8,7.3],[0.6,8.5],[1.8,8.5]].forEach(function(p){BX(a0,0.4,0.45,0.4,0x3d3a36,p[0],0.3,p[1])});
- BX(a1,1.7,0.35,0.8,0xf8f8f4,1.2,0.3,10.0);BX(a1,1.45,0.08,0.58,0xb6d2d3,1.2,0.49,10.0);BX(a1,0.45,0.4,0.6,0xf8f8f4,0.35,0.3,7.6);CY(a1,0.22,0.22,0.14,0xfafaf8,0.58,0.34,7.68);BX(a1,0.35,0.55,0.16,0xfafaf8,0.35,0.68,7.6);BX(a1,0.8,0.1,0.8,0x8a7a68,0.55,0.08,8.4);BX(a1,0.68,0.08,0.68,0xf8f8f4,0.55,0.17,8.4);SP(a1,0.18,0xfafaf8,0.55,0.24,8.4,1.3,0.38,1.0);BX(a1,0.6,0.7,0.4,0xb8ced0,0.3,0.5,9.0,{transparent:true,opacity:0.36});
- BX(a0,0.76,0.09,0.62,0x7d817a,0.65,0.13,9.66);var pond=new THREE.Mesh(new THREE.BoxGeometry(0.65,0.04,0.51),M(0x397d89,{transparent:true,opacity:0.78,roughness:0.22}));pond.position.set(0.65,0.2,9.66);a0.add(pond);T3.pond=pond;
- for(var i=0;i<16;i++){var an=i/16*6.283,px=0.65+Math.cos(an)*0.42,pz=9.66+Math.sin(an)*0.34;SP(a0,0.075,0x8d8c83,px,0.17,pz,1,0.72,1)}
- [[0.55,9.6],[0.8,9.75],[0.72,9.52]].forEach(function(p){var pd=new THREE.Mesh(new THREE.CircleGeometry(0.08,14),M(0x4aa24f));pd.rotation.x=-Math.PI/2;pd.position.set(p[0],0.225,p[1]);a0.add(pd);T3.pads.push(pd)});
- [0xe8742a,0xe8742a,0xf5f5f0,0xf2c14e,0xeeeeee].forEach(function(c){T3.fish.push(SP(a0,0.035,c,0.65,0.12,9.66,2.2,1,1))});
- CY(a0,0.12,0.1,0.25,0x9a7b5c,0.15,0.2,9.25);SP(a0,0.25,0x2f7d3a,0.15,0.85,9.25,0.6,1.8,0.6);CY(a0,0.12,0.1,0.25,0x9a7b5c,1.15,0.2,9.25);SP(a0,0.2,0x6aa84f,1.15,0.9,9.25,0.7,1.5,0.7);SP(a0,0.17,0x3f9a4a,0.65,1.0,9.12);
- BX(a0,0.55,0.8,0.55,0xf5f5f5,0.65,0.45,10.86);BX(a0,0.55,0.7,0.55,0xe9e9e9,0.65,1.2,10.86);
- [14,16.3,18.6].forEach(function(z){BX(a0,2.6,0.4,1.0,0x806344,1.5,0.25,z);BX(a0,2.4,0.05,0.8,0x423629,1.5,0.47,z);for(var j=0;j<4;j++)SP(a0,0.16,0x63814d,0.7+j*0.55,0.62,z,1,1.2,1)});
- BX(a0,0.6,0.7,0.6,0x8b6b43,3.7,0.4,14.5);BX(a0,1.2,0.9,1.0,0xb59a6a,3.4,0.5,22.3);BX(a0,1.4,0.08,1.2,0x5a4636,3.4,1.0,22.3);
- var run=new THREE.Mesh(new THREE.BoxGeometry(1.6,1.0,1.6),new THREE.MeshBasicMaterial({color:0x999999,wireframe:true}));run.position.set(1.9,0.55,22.3);a0.add(run);
- [[0.6,18],[3.7,20]].forEach(function(p){CY(g0,0.08,0.1,1.0,0x6b4a2f,p[0],0.6,p[1]);SP(g0,0.7,0x5f9a45,p[0],1.6,p[1],1,1.1,1)});
- BX(g0,1.6,1.2,1.4,0xf1e7d0,2.15,0.7,24.6);BX(g0,1.8,0.08,1.6,0x5a4636,2.15,1.35,24.6);
+   BX(g,m.w,h,t,wc,m.x+m.w/2,h/2,m.z);BX(g,m.w,h,t,wc,m.x+m.w/2,h/2,m.z+m.d);BX(g,t,h,m.d,wc,m.x,h/2,m.z+m.d/2);BX(g,t,h,m.d,wc,m.x+m.w,h/2,m.z+m.d/2)}
+  var cv=document.createElement("canvas");cv.width=256;cv.height=64;var cx=cv.getContext("2d");cx.fillStyle="rgba(30,26,22,.85)";cx.fillRect(4,8,248,48);cx.font="bold 24px system-ui,sans-serif";cx.textAlign="center";cx.fillStyle="#fff";cx.fillText(m.n.length>26?m.n.split(" (")[0]:m.n,128,42);
+  var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),depthTest:false}));sp.scale.set(m.w<2?2.2:3.2,m.w<2?0.55:0.8,1);sp.position.set(m.x+m.w/2,m.slab?0.7:1.9+(m.w<2&&m.z>10?0.6:0),m.z+m.d/2);g.add(sp);m.sp=sp;m.cv=cv});
+ build3D(g0,g1,n0,a0,n1,a1,roof,r,sc,dl);
  var P={},moved=0,el=r.domElement,rc=new THREE.Raycaster();
  el.onpointerdown=function(e){el.setPointerCapture(e.pointerId);P[e.pointerId]={x:e.clientX,y:e.clientY};moved=0;T3.an=null};
  el.onpointermove=function(e){var p=P[e.pointerId];if(!p)return;var ids=Object.keys(P);
@@ -467,14 +336,14 @@ function init3D(){
  el.onpointerup=el.onpointercancel=function(e){delete P[e.pointerId];if(moved<6){var b=el.getBoundingClientRect();rc.setFromCamera(new THREE.Vector2((e.clientX-b.left)/b.width*2-1,-((e.clientY-b.top)/b.height)*2+1),T3.cam);var h=rc.intersectObjects(T3.meshes.filter(function(m){return m.parent.visible}));if(h.length)pickRoom(h[0].object.userData.k)}};
  el.onwheel=function(e){e.preventDefault();T3.d=Math.max(4,Math.min(80,T3.d*(1+e.deltaY*0.001)))};
  window.addEventListener("resize",function(){var bx=$("#c3d");if(!bx)return;var w=bx.clientWidth;if(!w)return;T3.r.setSize(w,bx.clientHeight);T3.cam.aspect=w/bx.clientHeight;T3.cam.updateProjectionMatrix()});
- setMode(houseMode);setFloor("both");if(!window._tk){window._tk=1;requestAnimationFrame(animTick)}
+ setMode(MODE);setFloor("both");if(!window._tk){window._tk=1;requestAnimationFrame(animTick)}
 }
 function animTick(ts){requestAnimationFrame(animTick);if(!T3.ready||tab!=="house")return;var t=ts/1000;
  if(T3.an){var k=Math.min(1,(performance.now()-T3.an.t0)/900),e=k<0.5?2*k*k:1-Math.pow(-2*k+2,2)/2,a=T3.an.f,b=T3.an.to;T3.th=a[0]+(b[0]-a[0])*e;T3.ph=a[1]+(b[1]-a[1])*e;T3.d=a[2]+(b[2]-a[2])*e;T3.tg.set(a[3]+(b[3]-a[3])*e,a[4]+(b[4]-a[4])*e,a[5]+(b[5]-a[5])*e);if(k>=1)T3.an=null}
- if(T3.mode=="after"){T3.fish.forEach(function(f,i){var an=t*(0.5+i*0.12)+i*1.7;f.position.set(0.65+Math.cos(an)*0.27,0.22,9.66+Math.sin(an)*0.22);f.rotation.y=-(an+1.5708)});T3.pond.material.opacity=0.78+0.08*Math.sin(t*2);T3.pads.forEach(function(p,i){p.position.y=0.225+0.004*Math.sin(t*1.5+i)})}
+ if(T3.mode=="after"){T3.fish.forEach(function(f,i){var an=t*(0.5+i*0.12)+i*1.7;f.position.set(0.65+Math.cos(an)*0.27,0.12,9.66+Math.sin(an)*0.22);f.rotation.y=-(an+1.5708)});T3.pond.material.opacity=0.8+0.07*Math.sin(t*2);T3.pads.forEach(function(p,i){p.position.y=0.17+0.004*Math.sin(t*1.5+i)})}
  cam3()}
 function glide(to){T3.an={t0:performance.now(),f:[T3.th,T3.ph,T3.d,T3.tg.x,T3.tg.y,T3.tg.z],to:to}}
-function setMode(m){houseMode=m;updateRoomNames();updateModeButtons();if(tab==="house")fillRooms();if(cur)drawSheet(true);if(!T3.ready)return;T3.mode=m;T3.n.forEach(function(v){v.visible=m=="now"});T3.a.forEach(function(v){v.visible=m=="after"})}
+function setMode(m){if(!T3.ready)return;T3.mode=m;T3.n.forEach(function(v){v.visible=m=="now"});T3.a.forEach(function(v){v.visible=m=="after"})}
 function toggleRoof(){if(!T3.ready)return;T3.roof.visible=!T3.roof.visible}
 function preset(n){if(!T3.ready)return;if(n=="front"){T3.roof.visible=true;setFloor("both");glide([0.3,1.2,26,2.2,2.2,3])}
  else if(n=="doll"){T3.roof.visible=false;setFloor("both");glide([0.55,0.95,46,2.2,1,9.5])}
@@ -483,34 +352,14 @@ function preset(n){if(!T3.ready)return;if(n=="front"){T3.roof.visible=true;setFl
 var _sr=selRoom;selRoom=function(k){if(!T3.ready)return;_sr(k);var m=RM[k],y=m.f&&T3.g[1].visible?T3.g[1].position.y:0;glide([T3.th,m.slab?1.0:0.95,m.slab?18:6+Math.max(m.w,m.d)*1.5,m.x+m.w/2,y+0.4,m.z+m.d/2])};
 const HOUSE_HTML = `<div class="card"><h2>3D house</h2><div class="sub">Drag to rotate, scroll or pinch to zoom, tap a room for details. Built from the agent floor plan, so sizes are approximate.</div>
 <div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn g" onclick="preset('front')">Front exterior</button><button class="btn g" onclick="preset('doll')">Dollhouse cutaway</button><button class="btn g" onclick="preset('cons')">Conservatory pond</button><button class="btn g" onclick="preset('top')">Top-down plan</button></div>
-<div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap"><button id="mode-now" class="btn mode-toggle" aria-pressed="true" onclick="pickMode('now')">As it is now</button><button id="mode-after" class="btn mode-toggle" aria-pressed="false" onclick="pickMode('after')">After our changes</button><button class="btn g" onclick="toggleRoof()">Roof on/off</button></div>
+<div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn g" id="mnow" onclick="pickMode('now')">As it is now</button><button class="btn g" id="mafter" onclick="pickMode('after')">After our changes</button><button class="btn g" onclick="toggleRoof()">Roof on/off</button></div>
 <div id="c3d" style="height:440px;border-radius:12px;background:var(--line);touch-action:none;overflow:hidden;margin-top:10px"></div>
-<div id="mode-gallery" aria-live="polite"></div>
 <h2 style="margin-top:22px">Rooms: tap to add photos and notes</h2><div id="rbtns"></div><div id="afterplan" style="display:none"><h2 style="margin-top:22px">Floor plan after our changes</h2><figure style="margin:0;cursor:zoom-in" onclick="zoom(PICS[12])"><img id="floorplan" alt="Updated floor plan after planned changes for Vickers Road" style="display:block;width:100%;max-height:620px;object-fit:contain;background:var(--soft);border-radius:8px"><figcaption class="sub">Updated plan showing the dining area and conservatory; tap to enlarge.</figcaption></figure></div><div id="rpanel"></div></div>`;
-function fillRooms(){const e=$("#rbtns");if(!e)return;const after=houseMode==="after";e.innerHTML=Object.keys(RM).map(k=>{const r=(S.rooms||{})[k]||{},custom=((after?r.afterPhotos:r.photos)||[])[0],id=(after?FINISHEDPICS:ROOMPICS)[k]?.[0],src=custom?purl(custom):id?PICS[id]:after?PICS[12]:null;return `<button class="rt" onclick="pickRoom('${k}')">${src?`<img src="${src}" alt="${esc(RM[k].n)} ${after?"proposed plan":"current property photo"}">`:""}<span>${esc(RM[k].n)}${r.fav?" ♥":""}</span><i>+</i></button>`}).join("")}
-function renderModeGallery(){
- const e=$("#mode-gallery");if(!e)return;
- if(houseMode==="now"){
-  const cards=Object.entries(ROOMPICS).flatMap(([k,ids])=>ids.map(n=>`<button class="rt" onclick="pickRoom('${k}')" aria-label="Open ${esc(RM[k].n)} details"><img src="${PICS[n]}" alt="${esc(RM[k].n)} as it is now"><span>${esc(RM[k].n)} · As it is now</span></button>`)).join("");
-  e.innerHTML=`<h3>Current property photos</h3><div class="sub">Select a photo to open its matching room details.</div><div id="mode-photo-grid">${cards}</div>`
- }else{
-  const concepts=Object.entries(FINISHEDPICS).flatMap(([k,ids])=>ids.map(n=>`<figure class="mode-concept" style="margin:0;cursor:zoom-in" onclick="pickRoom('${k}')"><img src="${PICS[n]}" alt="${esc(RM[k].n)} proposed concept"><figcaption class="sub">${esc(RM[k].n)} · proposed concept</figcaption></figure>`)).join("");
-  const uploaded=Object.entries(S.rooms||{}).flatMap(([k,r])=>(r.afterPhotos||[]).map(src=>`<figure class="mode-concept" style="margin:0;cursor:zoom-in" onclick="pickRoom('${k}')"><img src="${esc(purl(src))}" alt="${esc(RM[k]?.n||"Room")} after changes"><figcaption class="sub">${esc(RM[k]?.n||"Room")} · your after photo</figcaption></figure>`)).join("");
-  e.innerHTML=`<h3>After our changes · proposed rooms</h3><div class="sub">The floor plan appears below; room plans are in the room details. Concept images are proposals, not photographs of completed work.</div><div id="mode-photo-grid">${concepts}${uploaded}</div>`
- }
-}
-const MODE_NAMES={shower:["Shower room","Dining area"],bed3:["Bedroom 3","Family bathroom"],conservatory:["First shed","Conservatory pond"],laundry:["Second shed","Laundry and storage"]};
-function updateModeButtons(){["now","after"].forEach(m=>{const b=$("#mode-"+m);if(b){const on=houseMode===m;b.classList.toggle("on",modeClicked&&on);b.setAttribute("aria-pressed",String(on))}});renderModeGallery();const plan=$("#afterplan");if(plan)plan.style.display=houseMode==="after"?"":"none"}
-function updateRoomNames(){
- Object.entries(MODE_NAMES).forEach(([k,names])=>{const m=RM[k];m.n=names[houseMode==="after"?1:0];if(m.cv&&m.sp){const c=m.cv.getContext("2d");c.clearRect(0,0,m.cv.width,m.cv.height);c.fillStyle="rgba(250,250,247,.88)";c.fillRect(4,8,248,48);c.strokeStyle="rgba(76,82,76,.38)";c.strokeRect(4,8,248,48);c.font="600 22px system-ui,sans-serif";c.textAlign="center";c.fillStyle="#343a35";c.fillText(m.n,128,42,236);m.sp.material.map.needsUpdate=true}});
- if(T3.ready)Object.keys(RM).forEach(k=>{const m=RM[k];if(m.mesh)m.mesh.material.emissive.setHex(k===T3.selectedRoom?0x66401a:0)})
-}
-function pickMode(m){modeClicked=true;setMode(m);updateRoomNames();fillRooms();if(cur)drawSheet(true)}
-updateRoomNames();
+function fillRooms(){const e=$("#rbtns");if(!e)return;const a=MODE==="after";e.innerHTML=Object.keys(RM).map(k=>{const r=(S.rooms||{})[k]||{},p=((a?r.afterPhotos:r.photos)||[])[0],n=(a?FINISHEDPICS:ROOMPICS)[k]?.[0],src=p?purl(p):n?PICS[n]:"";return `<button class="rt" onclick="pickRoom('${k}')">${src?`<img src="${src}" alt="">`:""}<span>${esc(RM[k].n)}${r.fav?" ♥":""}</span><i>+</i></button>`}).join("")}
 function updatePresence(){const e=$("#pres");if(e)e.textContent=online.length?"🟢 "+online.map(x=>x.split("@")[0]).join(", ")+" is online":"⚪ Partner offline"}
-function afterRender(){updatePresence();if(tab!=="house")return;const box=$("#c3d");
-  updateModeButtons();if(T3.ready){box.appendChild(T3.r.domElement);T3.r.setSize(box.clientWidth,box.clientHeight);T3.cam.aspect=box.clientWidth/box.clientHeight;T3.cam.updateProjectionMatrix();fillRooms()}
-  else setTimeout(()=>{init3D();fillRooms();updateModeButtons();updateRoomNames()},30)}
+function afterRender(){updatePresence();if(tab!=="house")return;const plan=$("#floorplan");if(plan)plan.src=PICS[12];const box=$("#c3d");
+  if(T3.ready){box.appendChild(T3.r.domElement);T3.r.setSize(box.clientWidth,box.clientHeight);T3.cam.aspect=box.clientWidth/box.clientHeight;T3.cam.updateProjectionMatrix();fillRooms()}
+  else setTimeout(()=>{init3D();fillRooms()},30);modeUI()}
 
 /* ---------- room notes and photos (saved in the same app_state row and photos bucket) ---------- */
 const CONSERVATORY_NOTES = `CONSERVATORY PLAN
@@ -593,89 +442,92 @@ Keep the existing first-floor bedroom (12ft 2in × 9ft 2in).`,
 bed3:`FIRST-FLOOR FAMILY BATHROOM — CONVERTED FROM BEDROOM 3
 Room size: 11ft 6in × 7ft 10in (3.50m × 2.38m). Plan a full-sized bath, separate walk-in shower, WC and vanity basin. The bathroom is above the ground-floor kitchen/drainage stack; have a plumber confirm the route and capacity, including the rear exterior soil-pipe connection, before fixing the layout.`
 };
-const PDF_ROOM_PLANS={
-front:`FRONT GARDEN & ENTRANCE — SOUTHWEST-FACING
-Approx. 10–12 × 14 ft (150 sq ft); preserve clear access to the neighbour's doorway.
-
-JANUARY–MARCH 2027 · PREPARE
-Improve the top 20–25 cm of heavy clay along the inside front wall and right edge of the brick path. Mix 2 parts loam topsoil with 1 part horticultural grit and mound 5–10 cm above path level. Allow 6–8 × 25 L topsoil, 4–5 × 20 kg grit and 4–5 × 20 kg pea shingle. Fit stainless wall wires 30–35 cm apart over the left brick pier and door arch.
-
-APRIL–MAY 2027 · PLANT
-Plant 15 English lavender ('Hidcote' or 'Munstead') 30–35 cm apart with 3–5 cm pea-shingle mulch. Add star jasmine at the left pier for evening scent. Place the owned 3 ft Mexican fan palm in a 45–50 cm terracotta pot centre-right, keeping the neighbour's entrance clear.`,
-reception:`LIVING / RECEPTION ROOM — SOUTHWEST BAY WINDOW
-Keep the existing reception room (16 ft 8 in into bay × 11 ft 7 in). Plant and styling allocation: owned 2-year Bird of Paradise as the bay-window anchor; Madagascar jasmine (to buy) on a side table for fragrance; ordered 50 cm yucca on a raised stand; and 1–2 Birkin/Imperial philodendrons. Keep Madagascar jasmine in place once buds form.`,
-kitchen:`KITCHEN — RETAIN AND CONNECT TO DINING
-Existing kitchen: 14 ft 2 in × 8 ft 5 in. Open the flow to the converted dining area; have the structural opening and services checked before work.
-
-SUNNY REAR WINDOWSILL
-Place scented-leaf geranium 'Attar of Roses' (to buy) and the ordered Sundew here. Sundew needs the brightest sill and rainwater, distilled or deionised water only. Start ginger, turmeric, lemongrass and 'Apache' chilli in pots near the kitchen/deck doors for easy access.`,
-shower:`GROUND-FLOOR DINING AREA — CONVERTED FROM SHOWER ROOM
-Room: 7 ft 9 in × 7 ft 6 in (2.38 m × 2.29 m). Strip out old sanitaryware, level and insulate the floor, then open the kitchen/dining flow. Create a professionally designed structural opening with lintel and fit 1200 mm exterior-grade double-glazed French doors into the conservatory to limit humidity migration. Confirm structure, permissions, drainage and ventilation before work.
-
-Connects kitchen planting and conservatory access; keep door swing and route clear.`,
-conservatory:`CONSERVATORY & IN-GROUND POND — ATTACHED SHED 1
-Room: 4 ft 3 in × 3 ft 11 in (1.30 m × 1.20 m). Retain brick walls and continuous mono-pitch roof. Proposed central 600 × 600 mm (or 500 × 500 mm) triple-glazed rooflight, pitched flashing, insulated/skimmed ceiling, weatherstripped 1200 mm doors from dining and humidistat extraction around 60% RH vented outdoors.
-
-POND DESIGN — CONCEPT ONLY, NOT CONSTRUCTION APPROVAL
-Before excavation, obtain structural/building-control approval and verify foundations, slab, utilities, waterproofing and safe loads. Do not cut or excavate the floor without written professional clearance. Concept: direct-earth pit about 75 × 65 × 45 cm (170–190 L), sloped sides and a 15 cm shelf at 20 cm depth, while retaining the proposed 25–30 cm concrete margin by brick walls. Firm earth, 2 cm damp sharp-sand blinding, 2 × 2 m protective geotextile and 2 × 2 m 1.0 mm EPDM liner. Fold liner over the approved concrete edge; finish with rounded river boulders and about 1.2 m² natural slate. No brick basin.
-
-HARDWARE & PLANTING
-Proposed OASE Filtral UVC 1500 (or Blagdon Inpond 5-in-1 2000), washed 20–40 mm river cobbles, pre-soaked bogwood, and 12 V IP68 warm-white 2700–3000 K light. Use professionally checked, RCD-protected electrical installation. Deep floor (~45 cm): pygmy water lily, 2 bunches hornwort and curled pondweed. Shelf (15–20 cm): 'Ogon' and 'Variegatus' dwarf sweet flags, water mint and marsh marigold in mesh baskets. Surface/rim: frogbit, maidenhair fern and creeping Jenny 'Aurea'. Keep Kentia palm, umbrella papyrus and Boston fern clear of French-door swing.
-
-6-WEEK WATER CYCLE & STOCKING
-Weeks 1–3: dechlorinated water, plants and filter starter (Tetra FilterActive or OASE BioKick); test with an API kit. Do not add animals until ammonia = 0 and nitrite = 0 (and nitrate below 20 ppm). Proposed week 4: 10 cherry shrimp and 8 white cloud minnows (5 long-fin, 3 golden). Week 6: 8 medaka (5 Youkihi orange, 3 platinum white). Confirm temperature, pond volume, water quality, compatibility and humane stocking with an aquatic specialist first; keep the proposed pond unheated.`,
-laundry:`STORAGE / LAUNDRY — REAR SHED 2
-Room: 4 ft 3 in × 3 ft 11 in (1.30 m × 1.20 m), accessed from the garden. Plan a stacked washer/dryer and garden-tool storage. The shed shares the mono-pitch roof; provide a full-height insulated brick/stud separation from the humid conservatory. Have plumbing, drainage, ventilation and electrics designed and installed by qualified trades.`,
-garden:`REAR GARDEN — NORTHEAST-FACING
-Approx. 46 × 14 ft (648 sq ft): about 10 × 14 ft raised composite deck, central lawn and rear summerhouse/deck. Keep access between house, French doors, garden and laundry shed clear.
-
-ZONE 1 · DECK
-Flank steps with the two Canary Island date palms; put the tree fern in the shaded white-outbuilding corner in May. Keep ginger, turmeric, lemongrass and Cayenne/Jalapeño pots along the sunny right fence.
-
-ZONE 2 · LAWN THRESHOLD / FORWARD RIGHT
-Place the dried willow arch at the foot of the deck steps. Keep the pedestal bird bath and shepherd's-crook feeder forward beside the right-hand roses, well separated from the Silkies for avian-flu biosecurity.
-
-ZONE 3 · SUNNY RIGHT BORDER
-Three breathable-membrane-lined wooden trellis planters, about 120 × 50 × 50 cm with 150–180 cm trellises, filled 60/40 compost/topsoil. Planter 1: 'Sungold' cordon tomato, aubergine and basil. Planter 2: spring garlic (Feb/Mar), coriander and caraway (Apr/May). Planter 3: bay, rosemary, salad greens and radishes. The 50 cm planters help protect crops from poultry; keep existing roses.
-
-ZONE 4 · SHADED REAR-LEFT / SUMMERHOUSE
-Plant 3 clump-forming umbrella bamboo along the left border. Set PawHut coop (92 × 64 × 69 cm) on the summerhouse deck with drip tray and non-slip ramp to a 6 × 4 ft clear-roofed weldmesh run on rear-left lawn. Add a 40 cm fox anti-dig skirt and hardwood chips. Three Silkie bantams; supervised free-ranging only. Register the flock on the free GOV.UK Poultry Register and check current poultry guidance.`,
-bed1:`BEDROOM 1 — RETAIN
-Keep the existing first-floor bedroom (14 ft 2 in × 10 ft 9 in).
-
-PLANT OPTION
-The 5 ft golden pothos may go in Bedroom 1 or Bedroom 2. Place on a bright dresser/plinth near the doorway and guide vines over the architrave with clear leaf clips; clip stems, not aerial roots, and keep the pot top in daylight.`,
-bed2:`BEDROOM 2 — RETAIN
-Keep the existing first-floor bedroom (12 ft 2 in × 9 ft 2 in).
-
-PLANT OPTION
-Alternative location for the 5 ft golden pothos: place on a bright dresser/plinth near the doorway and guide vines over the architrave with clear leaf clips; clip stems, not aerial roots, and keep the pot top in daylight.`,
-landing:`STAIRS & LANDING — RETAIN CLEAR ACCESS
-Keep the existing stair and landing route clear and unobstructed. The Master Blueprint does not specify structural changes or a dedicated plant for this circulation area; its 5 ft golden pothos is allocated to Bedroom 1 or Bedroom 2 instead.`,
-bed3:`FIRST-FLOOR FAMILY BATHROOM — CONVERTED FROM BEDROOM 3
-Room: 11 ft 6 in × 7 ft 10 in (3.50 m × 2.38 m). Plan a full-sized bath, separate walk-in shower, WC, vanity and humidistat extractor. The room sits above the kitchen/drainage stack; confirm route, capacity and rear exterior soil-pipe connection with a plumber before layout/build.
-
-PLANTS
-Humid-room planting: Hoya carnosa or bella (to buy), 3 ordered polka-dot plants, and Philodendron 'Fun Bun'. Keep the Australian tree fern indoors in warm humidity over winter and move it outside only after the last frost in May.`
-};
 let cur=null;
-const room=k=>{S.rooms=S.rooms||{};const r=S.rooms[k]=S.rooms[k]||{};r.note=r.note||"";r.photos=r.photos||[];r.afterPhotos=r.afterPhotos||[];return r};
+const room=k=>{S.rooms=S.rooms||{};const r=S.rooms[k]=S.rooms[k]||{};r.note=r.note||"";r.photos=r.photos||[];return r};
 function pickRoom(k){selRoom(k);cur=k;drawSheet(true);$("#sheet").classList.add("show","in");setTimeout(()=>$("#sheet").classList.remove("in"),500)}
-function closeRoom(){if(cur){for(const key of ["room:"+cur,"after:"+cur])if(hasOwn(noteDrafts,key)||(pendingPhotos[key]||[]).length){toast("Save your room photos and notes before closing.");return}}cur=null;$("#sheet").className="";fillRooms()}
-function drawSheet(force){if(!cur||(!force&&document.activeElement.id==="rn"))return;const r=room(cur),m=RM[cur],afterPics=FINISHEDPICS[cur]||[],isAfter=houseMode==="after",photoKind=isAfter?"after":"room",photoKey=photoKind+":"+cur,roomPhotos=isAfter?r.afterPhotos:r.photos;
+function closeRoom(){const key="room:"+cur;if(hasOwn(noteDrafts,key)||(pendingPhotos[key]||[]).length){toast("Save your room photos and notes before closing.");return}cur=null;$("#sheet").className="";fillRooms()}
+function drawSheet(force){if(!cur||(!force&&document.activeElement.id==="rn"))return;const r=room(cur),m=RM[cur],a=MODE==="after",kind=a?"after":"room",key=kind+":"+cur,field=a?"afterPhotos":"photos";
+  const gal=(label,list)=>list&&list.length?`<label>${label}</label><div class="gal">${list.map(n=>`<div class="ph"><img src="${PICS[n]}" alt="${esc(m.n)}" onclick="zoom(this.src)"></div>`).join("")}</div>`:"";
   $("#sbox").innerHTML=`<div class="row" style="margin:0"><h3 style="margin:0">${esc(m.n)}</h3><span><button class="heart ${r.fav?"on":""}" aria-label="Favourite" onclick="favRoom()">♥</button><button class="btn g" onclick="closeRoom()">Close</button></span></div><div class="sub">${esc(m.t)}</div>
-  <div class="row" style="justify-content:flex-start"><button class="btn g mode-toggle ${modeClicked&& !isAfter?"on":""}" aria-pressed="${!isAfter}" onclick="pickMode('now')">As it is now</button><button class="btn g mode-toggle ${modeClicked&&isAfter?"on":""}" aria-pressed="${isAfter}" onclick="pickMode('after')">After our changes</button></div>
-  ${houseMode==="now"&&ROOMPICS[cur].length?`<label>As it is now · property photos</label><div class="gal">${ROOMPICS[cur].map(n=>`<div class="ph"><img src="${PICS[n]}" alt="${esc(m.n)} as it is now" onclick="zoom(this.src)"></div>`).join("")}</div>`:""}
-  ${isAfter?`<label>After our changes · proposed plan</label><div class="sub">${afterPics.length?"Concept image from the Master Blueprint; proposed, not completed.":"Room-specific proposal shown in the Master Blueprint below."}</div>${afterPics.length?`<div class="gal">${afterPics.map(n=>`<div class="ph"><img src="${PICS[n]}" alt="${esc(m.n)} proposed concept" onclick="zoom(this.src)"></div>`).join("")}</div>`:""}`:ROOMPICS[cur].length?"<label>As it is now · property photos above</label>":""}
-  <label>${isAfter?"Our after photos":"Our photos"}</label><div class="sub">${isAfter?"Add photos of completed changes for this room.":"Add current photos for this room."} Photos save to the cloud automatically a few seconds after you add them.</div><div class="gal" data-pending-key="${photoKey}">${roomPhotos.map((p,j)=>`<div class="ph"><img src="${esc(purl(p))}" alt="${esc(m.n)} ${isAfter?"after changes":"photo"}" onclick="zoom(this.src)"><button aria-label="Remove photo" onclick="delRoomPhoto(${j})">×</button></div>`).join("")}${renderPendingPhotos(photoKey)}<label class="add" id="addbox">+ Add ${isAfter?"after":"current"} photo<input type="file" accept="image/*" multiple hidden data-key="${photoKey}" onchange="queuePhotos(this.dataset.key,this)"></label></div>
-  ${r.planV3?`<div class="plan-note"><label>Blueprint v3 · plan after changes</label><div class="sub">${esc(r.planV3)}</div></div>`:""}
-  ${r.planV4?`<div class="plan-note"><label>Master blueprint · plans and planting · ${esc(m.n)}</label><div class="sub">${esc(r.planV4)}</div></div>`:""}
-  <label for="rn">Our notes <span id="saved" data-save-status="room:${cur}">✓ Saved</span></label><textarea id="rn" placeholder="Ideas, measurements, things to buy" data-note-key="room:${cur}" oninput="setNoteDraft(this.dataset.noteKey,this.value)">${esc(hasOwn(noteDrafts,"room:"+cur)?noteDrafts["room:"+cur]:r.note)}</textarea><div class="row"><button class="btn" onclick="saveNow()">Save ${isAfter?"after photos":"photos"} & notes</button></div>`}
+  <div class="row" style="justify-content:flex-start"><button class="btn g ${a?"":"on"}" onclick="pickMode('now')">As it is now</button><button class="btn g ${a?"on":""}" onclick="pickMode('after')">After our changes</button></div>
+  ${a?gal("Finished look inspiration",FINISHEDPICS[cur]):gal("As it is now",ROOMPICS[cur])}
+  <label>${a?"Our ideas for after":"Our photos of it now"}</label><div class="gal" data-pending-key="${key}">${(r[field]||[]).map((p,j)=>`<div class="ph"><img src="${esc(purl(p))}" alt="Our photo" onclick="zoom(this.src)"><button aria-label="Remove photo" onclick="delRoomPhoto(${j})">×</button></div>`).join("")}${renderPendingPhotos(key)}<label class="add">+ Add photo<input type="file" accept="image/*" multiple hidden data-key="${key}" onchange="queuePhotos(this.dataset.key,this)"></label></div>
+  <div class="plan-note"><label>Plan and plants from our blueprint</label><div class="sub" style="white-space:pre-line">${esc(BP[cur])}</div></div>
+  <label for="rn">Our notes <span id="saved" data-save-status="room:${cur}">✓ Saved</span></label><textarea id="rn" data-note-key="room:${cur}" placeholder="Ideas, measurements, things to buy" oninput="setNoteDraft(this.dataset.noteKey,this.value)">${esc(hasOwn(noteDrafts,"room:"+cur)?noteDrafts["room:"+cur]:r.note)}</textarea><div class="row"><button class="btn" onclick="saveSection('room:${cur}')">Save notes</button></div>`}
 function typeRoom(v){setNoteDraft("room:"+cur,v)}
 function favRoom(){const r=room(cur);r.fav=!r.fav;if(r.fav)burst();note((r.fav?"Loved: ":"Unloved: ")+RM[cur].n);save();drawSheet(true)}
-async function delRoomPhoto(j){const k=cur,field=houseMode==="after"?"afterPhotos":"photos",photos=room(k)[field],p=photos.splice(j,1)[0];note("Removed a photo from "+RM[k].n);if(await persist()){const {error}=await sb.storage.from("photos").remove([p]);if(error)toast("Photo removed from the room but cloud storage cleanup failed: "+error.message)}else photos.splice(j,0,p);drawSheet(true)}
+async function delRoomPhoto(j){const k=cur,f=MODE==="after"?"afterPhotos":"photos",p=room(k)[f].splice(j,1)[0];note("Removed a photo from "+RM[k].n);if(await persist())await sb.storage.from("photos").remove([p]);drawSheet(true)}
 addEventListener("pointermove",e=>{const t=e.target.closest&&e.target.closest(".rt");if(t){const b=t.getBoundingClientRect();t.style.setProperty("--x",e.clientX-b.left+"px");t.style.setProperty("--y",e.clientY-b.top+"px")}});
 
+const BP={"front": "Southwest-facing Mediterranean entrance, keeping the neighbour's doorway clear.\nJan–Mar: dig 20–25cm of clay along the front wall and path; backfill 2:1 topsoil and grit; fit wall wires up the left pier and over the door.\nApr–May: 15 English lavenders (Hidcote or Munstead), 30–35cm apart with pea shingle; 1 Star Jasmine at the left pier; 3ft Mexican Fan Palm (owned) in a terracotta pot, centre-right.", "reception": "Living room, southwest bay window.\nBird of Paradise (owned) in the bay; Madagascar Jasmine on a side table (don't move it once buds form); indoor Yucca on a raised stand; 1–2 Philodendrons. Optional bay window storage bench.", "kitchen": "Sunny rear windowsill.\nScented geranium 'Attar of Roses'; Sundew on the brightest sill (rainwater only); pots of ginger, turmeric, lemongrass and Apache chilli.\nOpens into the new dining area.", "shower": "Becomes the dining area.\nStrip out sanitaryware, level and insulate the floor, open it up to the kitchen. Structural opening with lintel and 1200mm double-glazed French doors into the conservatory.", "conservatory": "Keep brick walls and slanted roof. 500–600mm triple-glazed rooflight, PIR-insulated ceiling, humidistat fan (60% RH). Unheated.\nPond: about 75 × 65 × 45cm (170–190L), 20–30° earth sides, 20cm shelf, 25–30cm floor margin, sand, fleece, 1.0mm EPDM, boulder rim, slate tiles, OASE Filtral UVC 1500, warm 12V light.\nPlants: Kentia Palm, Umbrella Papyrus, Boston Fern; Pygmy Water Lily, Hornwort, Curled Pondweed, 2 Dwarf Sweet Flags, Water Mint, Marsh Marigold, Frogbit, Maidenhair Fern, Creeping Jenny.\nStock: week 4, 10 Cherry Shrimp and 8 White Cloud Minnows; week 6, 8 Medaka. Only once ammonia and nitrite read 0.", "laundry": "Laundry and storage, entered from the garden.\nFull-height insulated wall between this and the conservatory. Plumb for a stacked washer and dryer, plus garden tools.", "garden": "Northeast-facing, about 46 × 14ft.\nDeck: 2 Canary Island Date Palms by the steps, Australian Tree Fern (May), spice pots.\nLawn edge: willow arch, bird bath and feeder well away from the hens.\nRight side: 3 trellis planters (Sungold tomatoes, aubergines, basil; garlic, coriander, caraway; bay, rosemary, salad).\nLeft side: 3 Umbrella Bamboo, PawHut coop, 6 × 4ft roofed run with fox skirt, 3 Silkies (register on GOV.UK).\nExtras: rainwater butt, festoon lights, outdoor tap.", "bed1": "Stays a bedroom. 5ft Golden Pothos (owned) on a dresser by the door, trained over the frame.", "landing": "Stairs and landing. The blueprint has no changes or plants here.", "bed2": "Stays a bedroom. Alternative spot for the 5ft Golden Pothos.", "bed3": "Becomes the family bathroom.\nBath, separate walk-in shower, WC, basin, humidistat extractor; tie into the drainage below.\nPlants: Hoya, 3 Polka Dot plants, Philodendron 'Fun Bun', Australian Tree Fern over winter."};
+let MODE="now",modeClicked=false;
+const NAMES={shower:["Shower room","Dining area"],bed3:["Bedroom 3","Family bathroom"],conservatory:["First shed","Conservatory pond"],laundry:["Second shed","Laundry and storage"]};
+function nameRooms(){for(const k in NAMES){RM[k].n=NAMES[k][MODE==="after"?1:0];RM[k].t={shower:"7ft 9in x 7ft 6in",bed3:"11ft 6in x 7ft 10in",conservatory:"4ft 3in x 3ft 11in",laundry:"4ft 3in x 3ft 11in"}[k]}}
+nameRooms();
+function modeUI(){if($("#mnow")){$("#mnow").classList.toggle("on",modeClicked&&MODE==="now");$("#mafter").classList.toggle("on",MODE==="after");$("#afterplan").style.display=MODE==="after"?"":"none";fillRooms()}}
+setMode=function(m){MODE=m;nameRooms();if(T3.ready){for(const k in NAMES){const r=RM[k],x=r.cv.getContext("2d");x.clearRect(0,0,256,64);x.fillStyle="rgba(30,26,22,.85)";x.fillRect(4,8,248,48);x.fillStyle="#fff";x.fillText(r.n,128,42,236);r.sp.material.map.needsUpdate=true}T3.mode=m;T3.n.forEach(v=>v.visible=m==="now");T3.a.forEach(v=>v.visible=m==="after")}modeUI()};
+function pickMode(m){modeClicked=true;setMode(m);drawSheet(true)}
+function cover(p){const f=(p.photos||[])[0],src=f?purl(f):p.image||(p.id==="vickers"?PICS[1]:"");return src?`<button onclick="openProp('${p.id}')" style="border:0;padding:0;background:none;width:100%;cursor:pointer;margin-bottom:8px"><img src="${esc(src)}" alt="Open details for ${esc(p.addr)}" style="width:100%;max-height:240px;object-fit:cover;border-radius:10px"></button>`:""}
+function openProp(id){const p=S.props.find(x=>x.id===id);if(!p)return;cur=null;const pics=(p.photos||[]).map(purl);if(id==="vickers")pics.push(...[1,2,3,4,5,6,7,8,9,10,11].map(n=>PICS[n]));else if(p.image)pics.push(p.image);
+  $("#sbox").innerHTML=`<div class="row" style="margin:0"><h3 style="margin:0">${esc(p.addr)}</h3><button class="btn g" onclick="closeRoom()">Close</button></div><p><b>${p.price?money(p.price):""}</b>${p.beds?" · "+esc(p.beds)+" bed":""} · ${esc(p.stat)}</p><p style="white-space:pre-line">${esc(p.notes)}</p>${/^https?:/.test(p.link)?`<p><a href="${esc(p.link)}" target="_blank" rel="noopener">View the listing</a></p>`:""}<div class="gal" style="flex-wrap:wrap">${pics.map(s=>`<div class="ph"><img src="${esc(s)}" alt="Property photo" onclick="zoom(this.src)"></div>`).join("")}</div>`;$("#sheet").classList.add("show")}
+function TX(base,line,kind,n){const c=document.createElement("canvas");c.width=c.height=256;const x=c.getContext("2d");x.fillStyle=base;x.fillRect(0,0,256,256);
+  for(let i=0;i<2600;i++){x.fillStyle=`rgba(${i%2?255:0},${i%2?255:0},${i%2?255:0},.07)`;x.fillRect(Math.random()*256,Math.random()*256,2,kind==="grass"?6:2)}
+  x.fillStyle=line;if(kind==="plank")for(let i=0;i<8;i++){x.fillRect(0,i*32,256,1);x.fillRect((i*97)%256,i*32,2,32)}if(kind==="tile")for(let i=0;i<8;i++){x.fillRect(0,i*32,256,2);x.fillRect(i*32,0,2,256)}
+  const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(n||1,n||1);t.encoding=THREE.sRGBEncoding;return t}
+function build3D(g0,g1,n0,a0,n1,a1,roof,r,sc,dl){
+  r.outputEncoding=THREE.sRGBEncoding;r.toneMapping=THREE.ACESFilmicToneMapping;r.shadowMap.type=THREE.PCFSoftShadowMap;dl.shadow.bias=-.0005;dl.intensity=.85;sc.add(new THREE.HemisphereLight(0xcfe4ff,0x6b5a45,.3));
+  const floor=(k,t)=>{const m=RM[k].mesh.material;m.map=t;m.color.set(0xffffff);m.needsUpdate=true};
+  const oak=TX("#b98a58","#7d5a36","plank",2),carpet=TX("#c9c1b4","#c9c1b4","",2),grey=TX("#a9a49a","#77736c","plank",2);
+  ["reception","bed1","bed2","landing"].forEach(k=>floor(k,k==="bed2"?carpet:oak));floor("kitchen",grey);floor("shower",TX("#d8d5cd","#9a978f","tile",2));floor("bed3",carpet);floor("conservatory",TX("#4a5054","#2c3033","tile"));floor("laundry",grey);floor("garden",TX("#587c3a","#587c3a","grass",5));floor("front",TX("#b7ad9b","#b7ad9b","",4));
+  const B=(g,w,h,d,c,x,y,z,o)=>BX(g,w,h,d,c,x,y,z,o),glass={transparent:true,opacity:.35,roughness:.05,metalness:.3},white=0xf3f1ec,wood=0x8a6238;
+  const leaf=(g,x,y,z,s,c)=>{for(let i=0;i<9;i++){const l=SP(g,s*.42,c||[0x3f6b32,0x4f7f3a,0x34582b][i%3],x+Math.sin(i*2.4)*s*.5,y+(i%3)*s*.3,z+Math.cos(i*2.4)*s*.5,1,.55,1);l.rotation.z=Math.sin(i)}};
+  const pot=(g,x,z,h,s,c)=>{CY(g,.16,.11,.28,0xa9603f,x,.2,z);if(h>.5)CY(g,.03,.05,h,0x6b4a2f,x,.3+h/2,z);leaf(g,x,.35+h,z,s,c)};
+  /* shell: door, windows, stairs, fireplaces */
+  B(g0,.9,1.2,.1,0x1f3a5f,1.25,.7,-.9);B(g0,1.6,.75,.08,0x9fc8e8,3,.85,-.9,glass);[1.1,3.2].forEach(x=>B(g1,1.1,.8,.08,0x9fc8e8,x,.85,-.02,glass));
+  for(let i=0;i<8;i++)B(g1,.75,.09*(i+1),.32,wood,.45,.05*(i+1),3.7+i*.32);
+  [[g0,4.2,1.7],[g1,4.2,1.6],[g1,4.2,5]].forEach(([g,x,z])=>{B(g,.18,.9,1.1,white,x,.5,z);B(g,.2,.55,.6,0x1c1c1c,x-.02,.35,z)});
+  /* kept rooms */
+  B(g0,2,.4,.85,0x5b3424,2.6,.3,3.5);B(g0,2,.5,.22,0x5b3424,2.6,.65,3.92);[1.55,3.65].forEach(x=>B(g0,.22,.55,.85,0x5b3424,x,.45,3.5));B(g0,2.3,.02,1.5,0x9a7462,2.6,.08,2.2);B(g0,1,.3,.55,wood,2.6,.25,2.3);
+  B(g0,3.8,.55,.6,white,2.1,.35,6.45);B(g0,3.9,.06,.62,0x9a6b3d,2.1,.65,6.45);B(g0,.6,.55,1.6,white,4,.35,5.1);B(g0,.6,.06,1.6,0x9a6b3d,4,.65,5.1);B(g0,.55,.02,.45,0x111111,2,.7,6.45);
+  [[2.2,1.7],[3,5.2]].forEach(([x,z])=>{B(g1,1.6,.35,2,white,x,.27,z);B(g1,1.62,.1,1.35,0x8d939c,x,.5,z+.3);B(g1,1.6,.75,.12,white,x,.5,z-1);[-.4,.4].forEach(d=>B(g1,.6,.14,.4,0xfafafa,x+d,.53,z-.7))});
+  /* as it is now */
+  B(n0,.9,.1,.9,0xe9eef0,.6,.12,8.4);B(n0,.9,1.2,.04,0x9fc8e8,.6,.75,7.95,glass);B(n0,.4,.4,.6,white,1.8,.3,8.7);B(n0,.55,.6,.4,0xb9c0c4,1.8,.4,7.1);
+  B(n1,1,.35,1.9,0xd9d9de,1.6,.3,8.7);B(n1,1,.1,.5,white,1.6,.55,7.95);B(n1,.8,.55,.5,wood,.45,.35,10);
+  [0,1].forEach(i=>B(n0,.7,.8,.5,0x6e6a62,.65,.5,9.3+i*1.2));
+  [13,16,19,22].forEach(z=>[.3,4].forEach(x=>leaf(n0,x,.3,z,.4)));B(n0,1,.06,.6,0x5f8a86,2.4,.7,12.6);
+  /* after: dining, conservatory, laundry, bathroom */
+  B(a0,1.4,.07,.85,wood,1.2,.65,7.9);[[.6,7.5],[1.8,7.5],[.6,8.3],[1.8,8.3]].forEach(([x,z])=>{CY(a0,.03,.03,.6,0x5a4028,x<1?.65:1.75,.35,z<8?7.6:8.2);B(a0,.4,.07,.4,0x3d3a36,x,.42,z);B(a0,.4,.45,.06,0x3d3a36,x,.68,z<8?z-.2:z+.2)});
+  [.35,.95].forEach(x=>{B(a0,.55,1.2,.04,0x9fc8e8,x,.7,9.06,glass);B(a0,.05,1.25,.07,white,x-.28,.7,9.06)});B(a0,.6,.05,.6,0x9fc8e8,.65,1.55,9.66,glass);
+  const pond=new THREE.Mesh(new THREE.CircleGeometry(.4,32),M(0x1f4a48,{transparent:true,opacity:.85,roughness:.05,metalness:.5}));pond.rotation.x=-Math.PI/2;pond.position.set(.65,.14,9.66);a0.add(pond);T3.pond=pond;
+  for(let i=0;i<16;i++){const t=i/16*6.283;SP(a0,.1,i%2?0x8a857c:0x6f6a63,.65+Math.cos(t)*.45,.13,9.66+Math.sin(t)*.42,1,.6,.85)}
+  [[.55,9.55],[.8,9.75],[.72,9.5]].forEach(([x,z])=>{const d=new THREE.Mesh(new THREE.CircleGeometry(.07,14),M(0x4a8f45));d.rotation.x=-Math.PI/2;d.position.set(x,.16,z);a0.add(d);T3.pads.push(d)});
+  [0xe8742a,0xe8742a,0xf5f5f0,0xf2c14e,0xeeeeee].forEach(c=>T3.fish.push(SP(a0,.03,c,.65,.12,9.66,2.2,1,1)));
+  pot(a0,.16,9.2,.7,.22);pot(a0,1.14,9.2,.55,.18,0x7aa84a);leaf(a0,.65,1,9.15,.22,0x5f9a45);
+  B(a0,.6,.6,.55,white,.65,.4,10.86);B(a0,.6,.6,.55,white,.65,1.02,10.86);[.4,1.02].forEach(y=>SP(a0,.18,0x333a40,.65,y,10.57,1,1,.2));
+  B(a1,1.7,.45,.75,white,1.2,.3,10);B(a1,1.5,.02,.55,0x9fc8e8,1.2,.54,10,glass);B(a1,.9,.06,.9,0xdfe3e4,.55,.1,7.55);B(a1,.04,1.3,.9,0x9fc8e8,1,.75,7.55,glass);CY(a1,.02,.02,1.3,0xaaaaaa,.15,.75,7.55);
+  B(a1,.4,.3,.5,white,.35,.3,8.7);B(a1,.14,.6,.5,white,.14,.55,8.7);B(a1,.45,.6,.7,wood,.3,.4,9.35);B(a1,.4,.1,.55,white,.3,.75,9.35);leaf(a1,2.1,.4,7.3,.22);leaf(a1,2.1,.3,9.4,.18,0xb86a80);
+  /* after: indoor plants */
+  pot(a0,3.9,.2,.8,.35);pot(a0,1.2,-.3,.6,.25);pot(a0,3.9,4.4,.3,.2);[1,1.5,2].forEach(x=>pot(a0,x,6.45,.3,.1));pot(a1,.4,.4,.7,.25,0x8dbb4a);
+  /* after: front garden */
+  for(let i=0;i<15;i++){const x=2.2+(i%5)*.42,z=-2.75+Math.floor(i/5)*.45;leaf(a0,x,.15,z,.15,0x7d8f6a);SP(a0,.07,0x8468b0,x,.38,z,1,1.6,1)}
+  pot(a0,3.2,-1.5,1,.4);for(let i=0;i<9;i++)SP(a0,.1,i%3?0x3f6b32:0xfbfbf4,.55,.3+i*.17,-.98);
+  /* garden: deck, fences, summerhouse */
+  for(let i=0;i<16;i++)B(g0,4.25,.1,.18,0x8d8a85,2.15,.1,11.65+i*.19);
+  [0,4.3].forEach(x=>B(g0,.07,1.1,14,0x3e464e,x,.55,18.5));[1,3.3].forEach(x=>B(g0,1.3,.6,.06,0xaaa8a4,x<2?.65:3.65,.45,14.65));
+  B(g0,1.8,1.3,1.4,0xeee6d2,2.15,.75,24.6);[-1,1].forEach(s=>{const p=B(g0,1.15,.08,1.7,0x4a4f55,2.15+s*.5,1.62,24.6);p.rotation.z=-s*.45});[1.75,2.55].forEach(x=>B(g0,.45,.8,.05,0x5a3b2a,x,.65,23.88));
+  /* after: back garden */
+  [.7,3.6].forEach(x=>pot(a0,x,14.2,.9,.55,0x6f9440));pot(a0,3.9,11.8,.8,.4);[12,12.7,13.4].forEach(z=>pot(a0,3.95,z,.2,.14));
+  [1.3,3].forEach(x=>CY(a0,.04,.04,1.4,0x8b6b43,x,.8,15.1));const arch=new THREE.Mesh(new THREE.TorusGeometry(.85,.05,8,24,Math.PI),M(0x8b6b43));arch.position.set(2.15,1.5,15.1);a0.add(arch);
+  CY(a0,.07,.16,.7,0xaaa79f,3.3,.4,16);CY(a0,.35,.2,.1,0xaaa79f,3.3,.8,16);CY(a0,.03,.03,1.5,0x222222,3.9,.8,16.6);SP(a0,.12,0x7a5a3a,3.75,1.45,16.6);
+  [17.6,19.2,20.8].forEach(z=>{B(a0,.55,.55,1.25,0x9a6b3d,3.85,.32,z);B(a0,.45,.05,1.15,0x3b2a1c,3.85,.62,z);[-.55,0,.55].forEach(d=>{B(a0,.04,1.1,.04,wood,4.12,1.15,z+d);leaf(a0,3.85,.7,z+d,.22)});[1.1,1.5].forEach(y=>B(a0,.03,.03,1.2,wood,4.12,y,z))});
+  [17,18,19].forEach(z=>{for(let i=0;i<4;i++){const x=.25+i*.09;CY(a0,.015,.02,1.5,0x9aa84a,x,.8,z+i*.1);leaf(a0,x,1.3,z+i*.1,.2,0x7aa84a)}});
+  B(a0,.9,.65,.65,0x7d8288,1,.65,22.8);const lid=B(a0,1,.08,.75,0x4a4f55,1,1.03,22.8);lid.rotation.x=.12;
+  const run=new THREE.Mesh(new THREE.BoxGeometry(1.8,.9,1.2,6,3,4),new THREE.MeshBasicMaterial({color:0x9a9a9a,wireframe:true}));run.position.set(1.15,.55,21.3);a0.add(run);B(a0,1.9,.05,1.3,0xcfe4ee,1.15,1.04,21.3,glass);
+  [[.7,21],[1.4,21.5],[2.3,20.2]].forEach(([x,z],i)=>{const c=[0xf4f1ea,0x2b2b30,0xd9b98a][i];SP(a0,.17,c,x,.28,z,1,.9,1.2);SP(a0,.1,c,x,.48,z+.17);SP(a0,.03,0xe08a2a,x,.47,z+.28)});
+  /* roof */
+  const L=Math.atan(1.6/2.16),slate=TX("#555c66","#343941","tile",5);[[1.03,1],[3.29,-1]].forEach(([x,s])=>{const p=B(roof,2.9,.1,11.5,0xffffff,x,2.1,4.8);p.material.map=slate;p.rotation.z=L*s});
+  B(roof,.25,.14,11.5,0x3d4249,2.16,2.92,4.8);[.55,3.8].forEach(x=>B(roof,.55,1.6,.55,0x9b5139,x,2.75,4.8));
+}
 let shown = "", more = false, lastXY = [innerWidth / 2, innerHeight / 2];
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 addEventListener("pointerdown", e => lastXY = [e.clientX, e.clientY], true);
@@ -707,17 +559,17 @@ function hello(){
 
 function render(){
   if(!S) return;
+  const sk=s=>s.date||(s.done?"0000":"9999");S.steps.sort((a,b)=>sk(a).localeCompare(sk(b)));
   const first = !shown, changed = shown !== tab, navX = $("nav") ? $("nav").scrollLeft : 0;
   const d = S.steps.filter(s => s.done).length, n = S.steps.length, p = n ? d / n : 0;
   const days = Math.max(0, Math.ceil((new Date(S.target + "T00:00:00") - new Date()) / 864e5) || 0);
   const title = "Malikram House";
-  const pics = S.props.flatMap(p => (p.photos || []).map(src => ({src:purl(src), addr:p.addr.split(",")[0], id:p.id}))).slice(0,8);
+  const pics = S.props.flatMap(x => (x.photos || []).map(f => ({src: purl(f), at: x.addr.split(",")[0]}))).slice(0, 8);
   $("#app").innerHTML = `<div class="top mono"><span>Our Home Journey</span><span id="pres"></span><span id="clock"></span><button class="btn" onclick="saveAll()">Save changes</button></div>
 <h1>${title.split(" ").map(w => `<span class="w"><i>${esc(w)}</i></span>`).join(" ")}</h1>
 <div class="intro">Every step, decision and journey<div class="sub">Signed in as ${esc(me)} · <a href="#" onclick="out();return false">Sign out</a></div></div>
 <div class="stats"><div><h2>Progress</h2><div class="num"><span data-n="${Math.round(p * 100)}">${Math.round(p * 100)}</span>%</div></div><div><h2>Steps done</h2><div class="num"><span data-n="${d}">${d}</span> / ${n}</div></div><div><h2>Days to go</h2><div class="num"><span data-n="${days}">${days}</span></div></div><div><h2>Target</h2><input type="date" aria-label="Target completion date" value="${esc(S.target)}" onchange="S.target=this.value;note('Target completion set to '+this.value);save();render()"></div></div>
 <div class="bar"><i style="width:${p * 100}%"></i></div>
-${pics.length ? `<h2 style="margin-top:34px">Selected rooms</h2><div class="work" style="margin-top:0">${pics.map((photo,i)=>`<figure class="tile rv" onclick="zoom(this.querySelector('img').src)"><div><img src="${esc(photo.src)}" alt="Photo ${i+1} of ${esc(photo.addr)}" loading="lazy"></div><figcaption class="mono">H ${String(i+1).padStart(2,"0")} · ${esc(photo.addr)}</figcaption></figure>`).join("")}</div>` : ""}
 <nav>${TABS.map(([k, l]) => `<button class="${tab == k ? "on" : ""}" onclick="tab='${k}';render()">${l}</button>`).join("")}</nav><section>${VIEWS[tab]()}</section>${tab=="budget"?RENOVATION_BUDGET_HTML:""}
 <footer class="mono"><span>Made by us, for our home</span><button class="link" onclick="scrollTo({top:0,behavior:'smooth'})">Back to top</button></footer>`;
   $("nav").scrollLeft = navX;
@@ -795,7 +647,7 @@ async function syncDraft(){
   syncing = true;
   const vals = formVals(), sig = JSON.stringify(vals);
   try{
-    const {error} = await sb.from("app_state").upsert({id: "draft:" + userId, data: {forms: vals, t: D()._t || Date.now()}, updated_by: me+"#"+clientId, updated_at: new Date().toISOString()});
+    const {error} = await sb.from("app_state").upsert({id: "draft:" + userId, data: {forms: vals, t: D()._t || Date.now()}, updated_by: me, updated_at: new Date().toISOString()});
     if(!error) formSig = sig;
   }finally{syncing = false}
 }
@@ -891,6 +743,14 @@ VIEWS.emails = () => {const c = mailCtx();
   return `<div class="card"><h2>Your details for the emails</h2><div class="grid"><div><label>Names</label><input value="${esc(c.names)}" onchange="setMail('names',this.value)"></div><div><label>Phone (optional)</label><input value="${esc(c.phone)}" onchange="setMail('phone',this.value)"></div><div><label>Property</label><input value="${esc(c.addr)}" onchange="setMail('addr',this.value)"></div></div></div>` +
   MAILS.map((m, i) => `<div class="card"><b>${esc(m.title)}</b><div class="sub">Subject: ${esc(m.subject(c))}</div><pre style="white-space:pre-wrap;font:inherit;background:var(--soft);padding:12px;border-radius:8px;margin:10px 0">${esc(m.body(c))}</pre><div class="row" style="justify-content:flex-start"><button class="btn" onclick="copyMail(${i})">Copy</button><button class="btn g" onclick="openMail(${i})">Open in email app</button></div></div>`).join("")};
 TABS.push(["emails", "✉️ Emails"]);
+/* ---------- keep every device in step with the cloud ---------- */
+async function pullCloud(){
+  if(!S||!userId||!restored||savingChanges||saveT!==null||["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName))return;
+  await (chain=chain.then(doSync).catch(()=>false))
+}
+document.addEventListener("visibilitychange", () => {if(!document.hidden) pullCloud()});
+addEventListener("online", pullCloud);addEventListener("focus", pullCloud);
+setInterval(pullCloud, 4000);
 boot();
 </script>
 </body>
