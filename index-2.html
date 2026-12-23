@@ -59,6 +59,7 @@ label{display:block;font-size:.76rem;color:var(--mute);margin:8px 0 4px}
 .big{font-size:2rem;letter-spacing:-.03em;font-weight:500}
 .gal{display:flex;gap:8px;overflow-x:auto;margin:10px 0}
 .ph{position:relative;flex:none;width:170px;height:120px}.ph img{width:100%;height:100%;object-fit:cover;border-radius:6px}
+.ph.pending{outline:2px dashed var(--accent);outline-offset:2px}
 .ph button{position:absolute;top:4px;right:4px;border:0;border-radius:50%;width:24px;height:24px;background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
 .add{flex:none;width:170px;height:120px;border:1px dashed var(--line);border-radius:6px;display:flex;align-items:center;justify-content:center;margin:0;cursor:pointer}
 .log{padding:10px 0;border-bottom:1px solid var(--line)}.log time{display:block;color:var(--mute)}
@@ -109,13 +110,50 @@ const DEFAULT = () => ({
 });
 const STAT = ["Interested","Viewing booked","Viewed","Offer made","Offer accepted","Rejected","Chosen"];
 const TABS = [["journey","Journey"],["props","Properties"],["budget","Budget"],["house","3D house"],["log","Log"]];
-let S = null, me = "", tab = "journey", saveT = null, pend = false;
+let S = null, me = "", tab = "journey", saveT = null, pend = false, noteDrafts = Object.create(null), pendingPhotos = Object.create(null), savingChanges = false;
 
 function toast(t){const e = $("#toast");e.textContent = t;e.className = "show";clearTimeout(toast.h);toast.h = setTimeout(() => e.className = "", 3000)}
 function note(t){S.log.unshift({d: new Date().toISOString(), t, by: me});toast(t)}
 function save(){clearTimeout(saveT);saveT = setTimeout(async () => {saveT = null;const ok = await persist(), saved = $("#saved");if(saved){saved.textContent = ok ? "✓ Saved" : "Save failed";saved.className = "on"}}, 400)}
 async function persist(){const {error} = await sb.from("app_state").upsert({id: "main", data: S, updated_by: me, updated_at: new Date().toISOString()});if(error){toast("Could not save: " + error.message);return false}return true}
-async function saveNow(){clearTimeout(saveT);saveT = null;const ok = await persist(), saved = $("#saved");if(saved){saved.textContent = ok ? "✓ Saved" : "Save failed";saved.className = "on"}if(ok)toast("Changes saved");return ok}
+const hasOwn=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
+function setSaveStatus(key,text){document.querySelectorAll("[data-save-status]").forEach(e=>{if(e.dataset.saveStatus===key){e.textContent=text;e.className="on"}})}
+function setNoteDraft(key, value){noteDrafts[key]=value;setSaveStatus(key,"Unsaved changes")}
+function pendingKeys(){return [...new Set([...Object.keys(noteDrafts),...Object.keys(pendingPhotos)])]}
+async function saveSections(keys){
+  if(savingChanges)return false;
+  savingChanges=true;
+  try{
+    for(const key of keys){
+      const [kind,id]=key.split(":",2), target=kind==="room"?room(id):S.props.find(p=>p.id===id);
+      if(!target)throw new Error("Could not find the section to save.");
+      const files=pendingPhotos[key]||[];
+      while(files.length){
+        const item=files[0], blob=await shrink(item.file);
+        if(!blob)throw new Error("Could not prepare "+item.file.name+" for upload.");
+        const path=(kind==="room"?"rooms/"+id:target.id)+"/"+Date.now()+"-"+Math.random().toString(36).slice(2,7)+".jpg";
+        const {error}=await sb.storage.from("photos").upload(path,blob,{contentType:"image/jpeg"});
+        if(error)throw error;
+        (target.photos=target.photos||[]).push(path);files.shift();URL.revokeObjectURL(item.url);
+        note("Added a photo to "+(kind==="room"?RM[id].n:target.addr));
+      }
+      if(hasOwn(noteDrafts,key)){
+        const field=kind==="room"?"note":"notes", value=noteDrafts[key];
+        if(target[field]!==value){target[field]=value;note("Updated notes: "+(kind==="room"?RM[id].n:target.addr))}
+        delete noteDrafts[key];
+      }
+      delete pendingPhotos[key];
+    }
+    return await persist();
+  }catch(error){toast("Could not save changes: "+error.message);return false}
+  finally{savingChanges=false}
+}
+async function saveSection(key){clearTimeout(saveT);saveT=null;const ok=await saveSections([key]);setSaveStatus(key,ok?"✓ Saved":"Save failed");if(ok){toast("Photos and notes saved");render()}return ok}
+async function saveNow(){clearTimeout(saveT);saveT=null;const keys=pendingKeys(),ok=keys.length?await saveSections(keys):await persist();keys.forEach(key=>setSaveStatus(key,ok?"✓ Saved":"Save failed"));if(ok){toast("Changes saved");render()}return ok}
+function queuePhotos(key,input){const list=pendingPhotos[key]||(pendingPhotos[key]=[]);for(const file of input.files){if(!file.type.startsWith("image/")){toast("Choose an image file.");continue}list.push({file,url:URL.createObjectURL(file)})}if(list.length)setSaveStatus(key,"Unsaved photos");input.value="";if(key.startsWith("room:"))drawSheet(true);else render()}
+function renderPendingPhotos(key){return (pendingPhotos[key]||[]).map((item,i)=>`<div class="ph pending"><img src="${esc(item.url)}" alt="Photo ready to save: ${esc(item.file.name)}"><button type="button" aria-label="Remove unsaved photo" onclick="removePendingPhoto(this.closest('[data-pending-key]').dataset.pendingKey,${i})">&times;</button></div>`).join("")}
+function removePendingPhoto(key,index){const files=pendingPhotos[key]||[],item=files.splice(index,1)[0];if(item)URL.revokeObjectURL(item.url);if(!files.length){delete pendingPhotos[key];if(!hasOwn(noteDrafts,key))setSaveStatus(key,"")}if(key.startsWith("room:"))drawSheet(true);else render()}
+addEventListener("beforeunload",e=>{if(pendingKeys().length){e.preventDefault();e.returnValue=""}});
 const money = n => S.b.cur + Math.round(n).toLocaleString();
 const pay = b => {const L = b.price - b.dep, r = b.rate / 1200, n = b.term * 12;return L <= 0 ? 0 : r ? L * r / (1 - Math.pow(1 + r, -n)) : L / n};
 const purl = p => sb.storage.from("photos").getPublicUrl(p).data.publicUrl;
@@ -152,15 +190,7 @@ function addProp(){const a = $("#p-a").value.trim();if(!a) return;S.props.unshif
 function setProp(i, k, v){S.props[i][k] = v;if(k == "stat") note(S.props[i].addr + " is now: " + v);save();if(k == "stat") render()}
 function delProp(i){note("Removed property: " + S.props[i].addr);S.props.splice(i, 1);save();render()}
 function shrink(f){return new Promise(res => {const im = new Image();im.onload = () => {const s = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement("canvas");c.width = im.width * s;c.height = im.height * s;c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);c.toBlob(res, "image/jpeg", .8)};im.src = URL.createObjectURL(f)})}
-async function addPhotos(i, inp){
-  for(const f of inp.files){
-    const path = S.props[i].id + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 7) + ".jpg";
-    const {error} = await sb.storage.from("photos").upload(path, await shrink(f), {contentType: "image/jpeg"});
-    if(error){toast(error.message);continue}
-    (S.props[i].photos = S.props[i].photos || []).push(path);note("Added a photo to " + S.props[i].addr);
-  }
-  save();render();
-}
+function addPhotos(i, inp){queuePhotos("prop:"+S.props[i].id,inp)}
 async function delPhoto(i, j){const p = S.props[i].photos.splice(j, 1)[0];await sb.storage.from("photos").remove([p]);note("Removed a photo from " + S.props[i].addr);save();render()}
 function setB(k, v){S.b[k] = k == "cur" ? v : +v;note("Budget updated: " + k + " is " + v);save();render()}
 function addCost(){const n = $("#c-n").value.trim();if(!n) return;S.costs.push({n, a: +$("#c-a").value || 0});note("Added cost: " + n);save();render()}
@@ -185,7 +215,7 @@ Trade labour: shell subtotal £1,180–£1,930. Materials subtotal £1,397–£2
 const VIEWS = {
 journey: () => `<div class="card">${S.steps.map((s, i) => `<div class="step rv ${s.done ? "done" : ""}"><span class="code">J ${String(i + 1).padStart(2, "0")}</span><input type="checkbox" aria-label="Done: ${esc(s.n)}" ${s.done ? "checked" : ""} onchange="tick(${i},this.checked)"><span class="n">${esc(s.n)}</span><input type="date" value="${esc(s.date)}" onchange="S.steps[${i}].date=this.value;save()"><button class="btn g" onclick="delStep(${i})">&times;</button></div>`).join("")}<div class="row"><input id="ns" placeholder="Add a step"><button class="btn" onclick="addStep()">Add</button></div></div>`,
 props: () => `<div class="card"><h2>Add a property</h2><div class="grid"><div><label>Address</label><input id="p-a"></div><div><label>Price</label><input id="p-p" type="number"></div><div><label>Bedrooms</label><input id="p-b" type="number"></div><div><label>Link</label><input id="p-l"></div></div><div class="row"><button class="btn" onclick="addProp()">Save property</button></div></div>` +
-  S.props.map((p, i) => `<div class="card rv"><div class="row" style="margin:0"><b>${esc(p.addr)}</b><span class="sub">${p.price ? money(p.price) : ""}${p.beds ? " · " + p.beds + " bed" : ""}</span></div><select style="margin:8px 0" onchange="setProp(${i},'stat',this.value)">${STAT.map(s => `<option${s == p.stat ? " selected" : ""}>${s}</option>`).join("")}</select>${p.link ? `<div class="sub"><a href="${esc(p.link)}" target="_blank" rel="noopener">Listing link</a></div>` : ""}<div class="gal">${(p.photos || []).map((x, j) => `<div class="ph"><img src="${esc(purl(x))}" alt="Photo of ${esc(p.addr)}" loading="lazy"><button onclick="delPhoto(${i},${j})" aria-label="Remove photo">&times;</button></div>`).join("")}<label class="add">📷 Add photos<input type="file" accept="image/*" multiple hidden onchange="addPhotos(${i},this)"></label></div><label>Notes</label><textarea oninput="S.props[${i}].notes=this.value;save()" onchange="note('Updated property notes: '+S.props[${i}].addr);save()">${esc(p.notes)}</textarea><div class="row"><button class="btn" onclick="saveNow()">Save notes</button><button class="btn g" onclick="delProp(${i})">Remove</button></div></div>`).join(""),
+  S.props.map((p, i) => `<div class="card rv" data-pending-key="${esc("prop:"+p.id)}"><div class="row" style="margin:0"><b>${esc(p.addr)}</b><span class="sub">${p.price ? money(p.price) : ""}${p.beds ? " · " + p.beds + " bed" : ""}</span></div><select style="margin:8px 0" onchange="setProp(${i},'stat',this.value)">${STAT.map(s => `<option${s == p.stat ? " selected" : ""}>${s}</option>`).join("")}</select>${p.link ? `<div class="sub"><a href="${esc(p.link)}" target="_blank" rel="noopener">Listing link</a></div>` : ""}<div class="sub">Selected photos upload when you click Save photos & notes.</div><div class="gal">${(p.photos || []).map((x, j) => `<div class="ph"><img src="${esc(purl(x))}" alt="Photo of ${esc(p.addr)}" loading="lazy"><button onclick="delPhoto(${i},${j})" aria-label="Remove photo">&times;</button></div>`).join("")}${renderPendingPhotos("prop:"+p.id)}<label class="add">📷 Add photos<input type="file" accept="image/*" multiple hidden onchange="queuePhotos(this.closest('.card').dataset.pendingKey,this)"></label></div><label>Notes <span class="sub" data-save-status="${esc("prop:"+p.id)}"></span></label><textarea oninput="setNoteDraft(this.closest('.card').dataset.pendingKey,this.value)">${esc(hasOwn(noteDrafts,"prop:"+p.id)?noteDrafts["prop:"+p.id]:p.notes)}</textarea><div class="row"><button class="btn" onclick="saveSection(this.closest('.card').dataset.pendingKey)">Save photos & notes</button><button class="btn g" onclick="delProp(${i})">Remove</button></div></div>`).join(""),
 budget: () => {const b = S.b, tot = S.costs.reduce((a, c) => a + (+c.a || 0), 0);return `<div class="card"><h2>Budget and monthly payment</h2><div class="grid">${[["cur","Currency"],["price","Price"],["dep","Deposit"],["rate","Interest rate %"],["term","Term (years)"]].map(([k, l]) => `<div><label>${l}</label><input value="${esc(b[k])}" ${k == "cur" ? "" : 'type="number" step="any"'} onchange="setB('${k}',this.value)"></div>`).join("")}</div><div class="grid" style="margin-top:14px"><div><div class="sub">Loan</div><div class="big">${money(Math.max(b.price - b.dep, 0))}</div></div><div><div class="sub">Deposit share</div><div class="big">${b.price ? Math.round(b.dep / b.price * 100) : 0}%</div></div><div><div class="sub">Monthly payment</div><div class="big">${money(pay(b))}</div></div></div></div><div class="card"><h2>Other costs</h2>${S.costs.map((c, i) => `<div class="step"><span class="n">${esc(c.n)}</span><b>${money(+c.a)}</b><button class="btn g" onclick="delCost(${i})">&times;</button></div>`).join("")}<div class="row"><input id="c-n" placeholder="Cost"><input id="c-a" type="number" placeholder="Amount" style="width:130px"><button class="btn" onclick="addCost()">Add</button></div><div class="row"><b>Total</b><b>${money(tot)}</b></div></div>`},
 house: () => HOUSE_HTML,
 log: () => `<div class="card"><h2>Add a note</h2><textarea id="l-t" placeholder="Decision made, call with the adviser..."></textarea><div class="row"><button class="btn" onclick="addLog()">Save note</button><button class="btn g" onclick="exportData()">Download backup</button></div></div><div class="card"><h2>History</h2>${S.log.map(l => {const d = new Date(l.d);return `<div class="log"><time>${d.toLocaleDateString()} ${d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"})} · ${esc((l.by || "").split("@")[0])}</time>${esc(l.t)}</div>`}).join("")}</div>`
@@ -369,20 +399,16 @@ Room size: 11ft 6in × 7ft 10in (3.50m × 2.38m). Plan a full-sized bath, separa
 let cur=null;
 const room=k=>{S.rooms=S.rooms||{};const r=S.rooms[k]=S.rooms[k]||{};r.note=r.note||"";r.photos=r.photos||[];return r};
 function pickRoom(k){selRoom(k);cur=k;drawSheet(true);$("#sheet").classList.add("show","in");setTimeout(()=>$("#sheet").classList.remove("in"),500)}
-function closeRoom(){cur=null;$("#sheet").className="";fillRooms()}
+function closeRoom(){const key="room:"+cur;if(hasOwn(noteDrafts,key)||(pendingPhotos[key]||[]).length){toast("Save your room photos and notes before closing.");return}cur=null;$("#sheet").className="";fillRooms()}
 function drawSheet(force){if(!cur||(!force&&document.activeElement.id==="rn"))return;const r=room(cur),m=RM[cur];
   $("#sbox").innerHTML=`<div class="row" style="margin:0"><h3 style="margin:0">${esc(m.n)}</h3><span><button class="heart ${r.fav?"on":""}" aria-label="Favourite" onclick="favRoom()">♥</button><button class="btn g" onclick="closeRoom()">Close</button></span></div><div class="sub">${esc(m.t)}</div>
   ${ROOMPICS[cur].length?`<label>As it is now</label><div class="gal">${ROOMPICS[cur].map(n=>`<div class="ph"><img src="${PICS[n]}" alt="${esc(m.n)} now" onclick="zoom(this.src)"></div>`).join("")}</div>`:""}
   ${(FINISHEDPICS[cur]||[]).length?`<label>Finished look inspiration</label><div class="gal">${FINISHEDPICS[cur].map(n=>`<div class="ph"><img src="${PICS[n]}" alt="${esc(m.n)} finished look" onclick="zoom(this.src)"></div>`).join("")}</div>`:""}
-  <label>Our photos</label><div class="gal">${r.photos.map((p,j)=>`<div class="ph"><img src="${esc(purl(p))}" alt="Our photo" onclick="zoom(this.src)"><button aria-label="Remove photo" onclick="delRoomPhoto(${j})">×</button></div>`).join("")}<label class="add" id="addbox">+ Add photo<input type="file" accept="image/*" multiple hidden onchange="addRoomPhotos(this)"></label></div>
+  <label>Our photos</label><div class="sub">Selected photos upload when you click Save photos & notes.</div><div class="gal" data-pending-key="room:${cur}">${r.photos.map((p,j)=>`<div class="ph"><img src="${esc(purl(p))}" alt="Our photo" onclick="zoom(this.src)"><button aria-label="Remove photo" onclick="delRoomPhoto(${j})">×</button></div>`).join("")}${renderPendingPhotos("room:"+cur)}<label class="add" id="addbox">+ Add photo<input type="file" accept="image/*" multiple hidden data-key="room:${cur}" onchange="queuePhotos(this.dataset.key,this)"></label></div>
   ${r.planV3?`<div class="plan-note"><label>Blueprint v3 · plan after changes</label><div class="sub">${esc(r.planV3)}</div></div>`:""}
-  <label for="rn">Our notes <span id="saved">✓ Saved</span></label><textarea id="rn" placeholder="Ideas, measurements, things to buy" oninput="typeRoom(this.value)" onchange="note('Updated notes: '+RM[cur].n);save()">${esc(r.note)}</textarea><div class="row"><button class="btn" onclick="saveNow()">Save notes</button></div>`}
-function typeRoom(v){room(cur).note=v;save();const s=$("#saved");s.textContent="Saving…";s.className="on"}
+  <label for="rn">Our notes <span id="saved" data-save-status="room:${cur}">✓ Saved</span></label><textarea id="rn" placeholder="Ideas, measurements, things to buy" data-note-key="room:${cur}" oninput="setNoteDraft(this.dataset.noteKey,this.value)">${esc(hasOwn(noteDrafts,"room:"+cur)?noteDrafts["room:"+cur]:r.note)}</textarea><div class="row"><button class="btn" onclick="saveSection('room:${cur}')">Save photos & notes</button></div>`}
+function typeRoom(v){setNoteDraft("room:"+cur,v)}
 function favRoom(){const r=room(cur);r.fav=!r.fav;if(r.fav)burst();note((r.fav?"Loved: ":"Unloved: ")+RM[cur].n);save();drawSheet(true)}
-async function addRoomPhotos(inp){const k=cur,files=[...inp.files];$("#addbox").innerHTML='<div class="spin"></div>';
-  for(const f of files){const path="rooms/"+k+"/"+Date.now()+"-"+Math.random().toString(36).slice(2,7)+".jpg";
-    try{const {error}=await sb.storage.from("photos").upload(path,await shrink(f),{contentType:"image/jpeg"});if(error)throw error;room(k).photos.push(path);note("Added a photo to "+RM[k].n);burst()}catch(e){toast("Photo not added: "+e.message)}}
-  save();drawSheet(true);fillRooms()}
 async function delRoomPhoto(j){const k=cur,p=room(k).photos.splice(j,1)[0];await sb.storage.from("photos").remove([p]);note("Removed a photo from "+RM[k].n);save();drawSheet(true)}
 addEventListener("pointermove",e=>{const t=e.target.closest&&e.target.closest(".rt");if(t){const b=t.getBoundingClientRect();t.style.setProperty("--x",e.clientX-b.left+"px");t.style.setProperty("--y",e.clientY-b.top+"px")}});
 
