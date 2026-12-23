@@ -1,0 +1,2 @@
+[functions.listing-import]
+verify_jwt = true

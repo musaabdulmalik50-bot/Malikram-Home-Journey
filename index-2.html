@@ -110,12 +110,15 @@ const DEFAULT = () => ({
 });
 const STAT = ["Interested","Viewing booked","Viewed","Offer made","Offer accepted","Rejected","Chosen"];
 const TABS = [["journey","Journey"],["props","Properties"],["budget","Budget"],["house","3D house"],["log","Log"]];
-let S = null, me = "", tab = "journey", saveT = null, pend = false, noteDrafts = Object.create(null), pendingPhotos = Object.create(null), savingChanges = false;
+let S = null, me = "", userId = "", tab = "journey", saveT = null, pend = false, noteDrafts = Object.create(null), pendingPhotos = Object.create(null), savingChanges = false;
 
 function toast(t){const e = $("#toast");e.textContent = t;e.className = "show";clearTimeout(toast.h);toast.h = setTimeout(() => e.className = "", 3000)}
 function note(t){S.log.unshift({d: new Date().toISOString(), t, by: me});toast(t)}
-function save(){clearTimeout(saveT);saveT = setTimeout(async () => {saveT = null;const ok = await persist(), saved = $("#saved");if(saved){saved.textContent = ok ? "✓ Saved" : "Save failed";saved.className = "on"}}, 400)}
-async function persist(){const {error} = await sb.from("app_state").upsert({id: "main", data: S, updated_by: me, updated_at: new Date().toISOString()});if(error){toast("Could not save: " + error.message);return false}return true}
+function localStateKey(){return "malikram-home-journey:"+userId}
+function readLocalState(){try{const cached=JSON.parse(localStorage.getItem(localStateKey())||"null");return cached?.data&&typeof cached.updatedAt==="string"?cached:null}catch{return null}}
+function cacheLocalState(data=S, updatedAt=new Date().toISOString()){try{localStorage.setItem(localStateKey(),JSON.stringify({data,updatedAt}));return true}catch(error){toast("Could not keep a local backup: "+error.message);return false}}
+function save(){cacheLocalState();clearTimeout(saveT);saveT = setTimeout(async () => {saveT = null;const ok = await persist(), saved = $("#saved");if(saved){saved.textContent = ok ? "✓ Saved" : "Cloud save failed";saved.className = "on"}}, 400)}
+async function persist(){const updated_at=new Date().toISOString();cacheLocalState(S,updated_at);const {error} = await sb.from("app_state").upsert({id: "main", data: S, updated_by: me, updated_at});if(error){toast("Cloud save failed; changes are saved on this device. "+error.message);return false}return true}
 const hasOwn=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
 function setSaveStatus(key,text){document.querySelectorAll("[data-save-status]").forEach(e=>{if(e.dataset.saveStatus===key){e.textContent=text;e.className="on"}})}
 function setNoteDraft(key, value){noteDrafts[key]=value;setSaveStatus(key,"Unsaved changes")}
@@ -162,15 +165,20 @@ async function boot(){
   const {data: {session}} = await sb.auth.getSession();
   if(!session) return loginView();
   me = session.user.email;
-  const {data, error} = await sb.from("app_state").select("data").eq("id", "main").maybeSingle();
-  if(error){$("#app").innerHTML = '<div class="card">Could not load: ' + esc(error.message) + '</div>';return}
-  if(data) S = data.data; else {S = DEFAULT();await persist()}
+  userId = session.user.id;
+  const cached=readLocalState();
+  const {data, error} = await sb.from("app_state").select("data,updated_at").eq("id", "main").maybeSingle();
+  if(error&&!cached){$("#app").innerHTML = '<div class="card">Could not load: ' + esc(error.message) + '</div>';return}
+  if(error){S=cached.data;toast("Cloud unavailable; showing the saved copy on this device.")}
+  else if(cached&&(!data||cached.updatedAt>(data.updated_at||""))){S=cached.data;await persist()}
+  else if(data){S=data.data;cacheLocalState(S,data.updated_at||new Date().toISOString())}
+  else {S=DEFAULT();await persist()}
   if(!S.u1){S.u1 = 1;const v = S.props.find(p => p.id === "vickers");if(v){v.price = 360000;v.notes = (v.notes || "").replace("£350,000", "£360,000").replace("16 Dec 2026", "22/12/2026")}S.b.price = 360000;const o = S.steps.find(s => s.n === "Offer accepted");if(o){o.done = true;o.date = "2026-12-22"}note("Price updated to £360,000, accepted 22/12/2026");await persist()}
   if(!S.u2){S.u2 = 1;S.rooms=S.rooms||{};S.rooms.conservatory=S.rooms.conservatory||{};S.rooms.conservatory.note=CONSERVATORY_NOTES;note('Added the conservatory pond and planting plan');await persist()}
   if(!S.u3){S.rooms=S.rooms||{};for(const [k, plan] of Object.entries(AFTER_CHANGE_PLANS)){const r=S.rooms[k]=S.rooms[k]||{};if(!r.planV3)r.planV3=plan}if(S.rooms.conservatory.note===CONSERVATORY_NOTES)S.rooms.conservatory.note="";S.u3=1;note("Added Blueprint v3 plans to room notes");await persist()}
   sb.channel("state").on("postgres_changes", {event: "*", schema: "public", table: "app_state"}, p => {
     const r = p.new;if(!r || r.updated_by === me) return;
-    S = r.data;const l = S.log[0];toast(r.updated_by.split("@")[0] + ": " + (l ? l.t : "updated"));
+    S = r.data;cacheLocalState(S,r.updated_at||new Date().toISOString());const l = S.log[0];toast(r.updated_by.split("@")[0] + ": " + (l ? l.t : "updated"));
     if(["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName)) pend = true; else render();
   }).subscribe();
   const pc = sb.channel("presence", {config: {presence: {key: me}}});
@@ -186,7 +194,29 @@ window.addEventListener("focusout", () => setTimeout(() => {if(pend && !["INPUT"
 function tick(i, v){if(v) burst();const s = S.steps[i];s.done = v;if(v && !s.date) s.date = new Date().toISOString().slice(0, 10);note((v ? "Completed: " : "Reopened: ") + s.n);save();render()}
 function addStep(){const e = $("#ns");if(!e.value.trim()) return;S.steps.push({n: e.value.trim(), done: false, date: ""});note("Added step: " + e.value.trim());save();render()}
 function delStep(i){note("Removed step: " + S.steps[i].n);S.steps.splice(i, 1);save();render()}
-function addProp(){const a = $("#p-a").value.trim();if(!a) return;S.props.unshift({id: "p" + Date.now(), addr: a, price: +$("#p-p").value || 0, beds: +$("#p-b").value || 0, link: $("#p-l").value.trim(), stat: "Interested", notes: "", photos: []});note("Added property: " + a);save();render()}
+function addProp(){const a = $("#p-a").value.trim();if(!a) return;S.props.unshift({id: "p" + Date.now(), addr: a, price: +$("#p-p").value || 0, beds: +$("#p-b").value || 0, link: $("#p-l").value.trim(), stat: $("#p-stat").value, notes: $("#p-notes").value.trim(), photos: []});note("Added property: " + a);save();render()}
+let importInFlight="", importedUrl="";
+async function importListing(){
+  const url=$("#p-l").value.trim(), status=$("#import-status");
+  if(!url){status.textContent="Paste a Zoopla or Rightmove link first.";return}
+  let parsed;try{parsed=new URL(url)}catch{status.textContent="Enter a valid listing link.";return}
+  if(parsed.protocol!=="https:"||!["zoopla.co.uk","rightmove.co.uk"].some(host=>parsed.hostname===host||parsed.hostname.endsWith("."+host))){status.textContent="Use an HTTPS Zoopla or Rightmove listing URL.";return}
+  if(importInFlight===url||importedUrl===url)return;
+  importInFlight=url;status.textContent="Reading listing details…";
+  try{
+    const {data,error}=await sb.functions.invoke("listing-import",{body:{url}});
+    if(error)throw new Error(error.message);
+    if(!data)throw new Error("The importer returned no listing details.");
+    if($("#p-l").value.trim()!==url)return;
+    $("#p-a").value=data.address||data.title||"";
+    $("#p-p").value=data.price||"";
+    $("#p-b").value=data.beds||"";
+    $("#p-notes").value=data.description||"";
+    status.textContent="Details found. Review them and choose a status before saving.";
+    importedUrl=url;
+  }catch(error){status.textContent="Could not read this listing: "+error.message+" You can still enter the details manually.";importedUrl=""}
+  finally{if(importInFlight===url)importInFlight=""}
+}
 function setProp(i, k, v){S.props[i][k] = v;if(k == "stat") note(S.props[i].addr + " is now: " + v);save();if(k == "stat") render()}
 function delProp(i){note("Removed property: " + S.props[i].addr);S.props.splice(i, 1);save();render()}
 function shrink(f){return new Promise(res => {const im = new Image();im.onload = () => {const s = Math.min(1, 1280 / Math.max(im.width, im.height)), c = document.createElement("canvas");c.width = im.width * s;c.height = im.height * s;c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);c.toBlob(res, "image/jpeg", .8)};im.src = URL.createObjectURL(f)})}
@@ -214,7 +244,7 @@ Trade labour: shell subtotal £1,180–£1,930. Materials subtotal £1,397–£2
 
 const VIEWS = {
 journey: () => `<div class="card">${S.steps.map((s, i) => `<div class="step rv ${s.done ? "done" : ""}"><span class="code">J ${String(i + 1).padStart(2, "0")}</span><input type="checkbox" aria-label="Done: ${esc(s.n)}" ${s.done ? "checked" : ""} onchange="tick(${i},this.checked)"><span class="n">${esc(s.n)}</span><input type="date" value="${esc(s.date)}" onchange="S.steps[${i}].date=this.value;save()"><button class="btn g" onclick="delStep(${i})">&times;</button></div>`).join("")}<div class="row"><input id="ns" placeholder="Add a step"><button class="btn" onclick="addStep()">Add</button></div></div>`,
-props: () => `<div class="card"><h2>Add a property</h2><div class="grid"><div><label>Address</label><input id="p-a"></div><div><label>Price</label><input id="p-p" type="number"></div><div><label>Bedrooms</label><input id="p-b" type="number"></div><div><label>Link</label><input id="p-l"></div></div><div class="row"><button class="btn" onclick="addProp()">Save property</button></div></div>` +
+props: () => `<div class="card"><h2>Add a property</h2><div><label>Zoopla or Rightmove link</label><input id="p-l" type="url" placeholder="Paste a listing URL" onchange="importListing()"><div class="row"><button class="btn g" onclick="importListing()">Fetch listing details</button><span id="import-status" class="sub" aria-live="polite"></span></div></div><div class="grid"><div><label>Address</label><input id="p-a"></div><div><label>Price (£)</label><input id="p-p" type="number"></div><div><label>Bedrooms</label><input id="p-b" type="number"></div><div><label>Status</label><select id="p-stat">${STAT.map(s => `<option>${s}</option>`).join("")}</select></div></div><label>Listing description / notes</label><textarea id="p-notes" placeholder="Filled from the listing when available; edit as needed"></textarea><div class="row"><button class="btn" onclick="addProp()">Save property</button></div></div>` +
   S.props.map((p, i) => `<div class="card rv" data-pending-key="${esc("prop:"+p.id)}"><div class="row" style="margin:0"><b>${esc(p.addr)}</b><span class="sub">${p.price ? money(p.price) : ""}${p.beds ? " · " + p.beds + " bed" : ""}</span></div><select style="margin:8px 0" onchange="setProp(${i},'stat',this.value)">${STAT.map(s => `<option${s == p.stat ? " selected" : ""}>${s}</option>`).join("")}</select>${p.link ? `<div class="sub"><a href="${esc(p.link)}" target="_blank" rel="noopener">Listing link</a></div>` : ""}<div class="sub">Selected photos upload when you click Save photos & notes.</div><div class="gal">${(p.photos || []).map((x, j) => `<div class="ph"><img src="${esc(purl(x))}" alt="Photo of ${esc(p.addr)}" loading="lazy"><button onclick="delPhoto(${i},${j})" aria-label="Remove photo">&times;</button></div>`).join("")}${renderPendingPhotos("prop:"+p.id)}<label class="add">📷 Add photos<input type="file" accept="image/*" multiple hidden onchange="queuePhotos(this.closest('.card').dataset.pendingKey,this)"></label></div><label>Notes <span class="sub" data-save-status="${esc("prop:"+p.id)}"></span></label><textarea oninput="setNoteDraft(this.closest('.card').dataset.pendingKey,this.value)">${esc(hasOwn(noteDrafts,"prop:"+p.id)?noteDrafts["prop:"+p.id]:p.notes)}</textarea><div class="row"><button class="btn" onclick="saveSection(this.closest('.card').dataset.pendingKey)">Save photos & notes</button><button class="btn g" onclick="delProp(${i})">Remove</button></div></div>`).join(""),
 budget: () => {const b = S.b, tot = S.costs.reduce((a, c) => a + (+c.a || 0), 0);return `<div class="card"><h2>Budget and monthly payment</h2><div class="grid">${[["cur","Currency"],["price","Price"],["dep","Deposit"],["rate","Interest rate %"],["term","Term (years)"]].map(([k, l]) => `<div><label>${l}</label><input value="${esc(b[k])}" ${k == "cur" ? "" : 'type="number" step="any"'} onchange="setB('${k}',this.value)"></div>`).join("")}</div><div class="grid" style="margin-top:14px"><div><div class="sub">Loan</div><div class="big">${money(Math.max(b.price - b.dep, 0))}</div></div><div><div class="sub">Deposit share</div><div class="big">${b.price ? Math.round(b.dep / b.price * 100) : 0}%</div></div><div><div class="sub">Monthly payment</div><div class="big">${money(pay(b))}</div></div></div></div><div class="card"><h2>Other costs</h2>${S.costs.map((c, i) => `<div class="step"><span class="n">${esc(c.n)}</span><b>${money(+c.a)}</b><button class="btn g" onclick="delCost(${i})">&times;</button></div>`).join("")}<div class="row"><input id="c-n" placeholder="Cost"><input id="c-a" type="number" placeholder="Amount" style="width:130px"><button class="btn" onclick="addCost()">Add</button></div><div class="row"><b>Total</b><b>${money(tot)}</b></div></div>`},
 house: () => HOUSE_HTML,
@@ -445,15 +475,12 @@ function render(){
   if(!S) return;
   const first = !shown, changed = shown !== tab, navX = $("nav") ? $("nav").scrollLeft : 0;
   const d = S.steps.filter(s => s.done).length, n = S.steps.length, p = n ? d / n : 0;
-  const days = Math.max(0, Math.ceil((new Date(S.target + "T00:00:00") - new Date()) / 864e5) || 0), todo = S.steps.filter(s => !s.done);
-  const home = S.props.find(x => ["Offer accepted","Chosen"].includes(x.stat));
-  const title = "Malikram House.";
+  const days = Math.max(0, Math.ceil((new Date(S.target + "T00:00:00") - new Date()) / 864e5) || 0);
+  const title = "Malikram House";
   const pics = S.props.flatMap(x => (x.photos || []).map(f => ({src: purl(f), at: x.addr.split(",")[0]}))).slice(0, 8);
   $("#app").innerHTML = `<div class="top mono"><span>Our Home Journey</span><span id="pres"></span><span id="clock"></span><button class="btn" onclick="saveNow()">Save changes</button></div>
 <h1>${title.split(" ").map(w => `<span class="w"><i>${esc(w)}</i></span>`).join(" ")}</h1>
-<div class="intro">Every step, decision and change until it is ready. ${todo[0] ? "Next up: <b>" + esc(todo[0].n) + "</b>." : ""}
-<div class="more ${more ? "open" : ""}"><div><p>${home ? esc(home.addr) + " · " + money(home.price) + " · " + esc(home.stat) + ". " : ""}${esc(home ? home.notes : "")}</p><p class="sub">Signed in as ${esc(me)} · <a href="#" onclick="out();return false">Sign out</a></p></div></div>
-<div><button class="link" id="mb" onclick="toggleMore()">${more ? "See less" : "Read more"}</button></div></div>
+<div class="intro">Every step, decision and journey<div class="sub">Signed in as ${esc(me)} · <a href="#" onclick="out();return false">Sign out</a></div></div>
 <div class="stats"><div><h2>Progress</h2><div class="num"><span data-n="${Math.round(p * 100)}">${Math.round(p * 100)}</span>%</div></div><div><h2>Steps done</h2><div class="num"><span data-n="${d}">${d}</span> / ${n}</div></div><div><h2>Days to go</h2><div class="num"><span data-n="${days}">${days}</span></div></div><div><h2>Target</h2><input type="date" aria-label="Target completion date" value="${esc(S.target)}" onchange="S.target=this.value;note('Target completion set to '+this.value);save();render()"></div></div>
 <div class="bar"><i style="width:${p * 100}%"></i></div>
 ${pics.length ? `<h2 style="margin-top:34px">Selected rooms</h2><div class="work" style="margin-top:0">${pics.map((x, i) => `<figure class="tile rv" onclick="zoom(this.querySelector('img').src)"><div><img src="${esc(x.src)}" alt="Photo ${i + 1} of ${esc(x.at)}" loading="lazy"></div><figcaption class="mono">H ${String(i + 1).padStart(2, "0")} · ${esc(x.at)}</figcaption></figure>`).join("")}</div>` : ""}
