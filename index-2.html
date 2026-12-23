@@ -105,7 +105,7 @@ const SUPABASE_ANON_KEY = "sb_publishable_GF0pBSfGPMuIUtMqhDY21Q_W2oibwXI";
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const STEPS = [["Agree our budget together",1],["Check our credit and savings",1],["Get a mortgage pre-approval",1],["Write our must-haves list",0],["Choose an agent",0],["Start viewing homes",1],["Shortlist favourites",1],["Make an offer",1],["Offer accepted",1],["Appoint a solicitor: Birchall Blackburn Law",1],["Send the adviser the full property postcode",0],["Tell the adviser when Ikram moved to self-employed",0],["Mortgage application submitted by the adviser",0],["Memorandum of Sale issued by Acorn",0],["Halifax mortgage valuation",0],["Start the Lifetime ISA withdrawal",0],["Tenants move out (expected mid-January 2027)",0],["Survey and inspection",0],["Legal work and searches",0],["Final mortgage approval",0],["Sign and exchange",0],["Completion day: get the keys",0],["Move in",0]];
+const STEPS = [["Agree our budget together",1],["Check our credit and savings",1],["Get a mortgage pre-approval",1],["Write our must-haves list",0],["Choose an agent",0],["Start viewing homes",1],["Shortlist favourites",1],["Make an offer",1],["Offer accepted",1],["Appoint a solicitor: Birchall Blackburn Law",1],["Send the adviser the full property postcode",0],["Tell the adviser when Ikram moved to self-employed",0],["Mortgage application submitted by the adviser",0],["Memorandum of Sale issued by Acorn",0],["NatWest mortgage valuation",0],["Start the Lifetime ISA withdrawal",0],["Tenants move out (expected mid-January 2027)",0],["Survey and inspection",0],["Legal work and searches",0],["Final mortgage approval",0],["Sign and exchange",0],["Completion day: get the keys",0],["Move in",0]];
 const DEFAULT = () => ({
   steps: STEPS.map(([n, d]) => ({n, done: !!d, date: ""})),
   props: [{id: "vickers", addr: "Vickers Road, Erith DA8", price: 360000, beds: 3, stat: "Offer accepted", link: "https://www.zoopla.co.uk/for-sale/details/74762746/", notes: "3-bed mid-terrace, freehold. Offer of £360,000 accepted 22/12/2026. Tenants due to leave around mid-January.", photos: []}],
@@ -116,7 +116,7 @@ const DEFAULT = () => ({
 });
 const STAT = ["Interested","Viewing booked","Viewed","Offer made","Offer accepted","Rejected","Chosen"];
 const TABS = [["journey","Journey"],["props","Properties"],["budget","Budget"],["house","3D house"],["log","Log"]];
-let S = null, me = "", userId = "", tab = "journey", saveT = null, pend = false, noteDrafts = Object.create(null), pendingPhotos = Object.create(null), savingChanges = false;
+let S = null, me = "", userId = "", clientId = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2), tab = "journey", saveT = null, pend = false, noteDrafts = Object.create(null), pendingPhotos = Object.create(null), savingChanges = false;
 
 function toast(t){const e = $("#toast");e.textContent = t;e.className = "show";clearTimeout(toast.h);toast.h = setTimeout(() => e.className = "", 3000)}
 function note(t){S.log.unshift({d: new Date().toISOString(), t, by: me});toast(t)}
@@ -124,7 +124,7 @@ function localStateKey(){return "malikram-home-journey:"+userId}
 function readLocalState(){try{const cached=JSON.parse(localStorage.getItem(localStateKey())||"null");return cached?.data&&typeof cached.updatedAt==="string"?cached:null}catch{return null}}
 function cacheLocalState(data=S, updatedAt=new Date().toISOString()){try{localStorage.setItem(localStateKey(),JSON.stringify({data,updatedAt}));return true}catch(error){toast("Could not keep a local backup: "+error.message);return false}}
 function save(){cacheLocalState();clearTimeout(saveT);saveT = setTimeout(async () => {saveT = null;const ok = await persist(), saved = $("#saved");if(saved){saved.textContent = ok ? "✓ Saved" : "Cloud save failed";saved.className = "on"}}, 400)}
-async function persist(){const updated_at=new Date().toISOString();cacheLocalState(S,updated_at);const {error} = await sb.from("app_state").upsert({id: "main", data: S, updated_by: me, updated_at});if(error){toast("Cloud save failed; changes are saved on this device. "+error.message);return false}return true}
+async function persist(){const updated_at=new Date().toISOString();cacheLocalState(S,updated_at);const {error} = await sb.from("app_state").upsert({id: "main", data: S, updated_by: me+"#"+clientId, updated_at});if(error){toast("Cloud save failed; changes are saved on this device. "+error.message);return false}return true}
 const hasOwn=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
 function setSaveStatus(key,text){document.querySelectorAll("[data-save-status]").forEach(e=>{if(e.dataset.saveStatus===key){e.textContent=text;e.className="on"}})}
 function setNoteDraft(key, value){noteDrafts[key]=value;setSaveStatus(key,"Unsaved changes")}
@@ -182,9 +182,10 @@ async function boot(){
   if(!S.u1){S.u1 = 1;const v = S.props.find(p => p.id === "vickers");if(v){v.price = 360000;v.notes = (v.notes || "").replace("£350,000", "£360,000").replace("16 Dec 2026", "22/12/2026")}S.b.price = 360000;const o = S.steps.find(s => s.n === "Offer accepted");if(o){o.done = true;o.date = "2026-12-22"}note("Price updated to £360,000, accepted 22/12/2026");await persist()}
   if(!S.u2){S.u2 = 1;S.rooms=S.rooms||{};S.rooms.conservatory=S.rooms.conservatory||{};S.rooms.conservatory.note=CONSERVATORY_NOTES;note('Added the conservatory pond and planting plan');await persist()}
   if(!S.u3){S.rooms=S.rooms||{};for(const [k, plan] of Object.entries(AFTER_CHANGE_PLANS)){const r=S.rooms[k]=S.rooms[k]||{};if(!r.planV3)r.planV3=plan}if(S.rooms.conservatory.note===CONSERVATORY_NOTES)S.rooms.conservatory.note="";S.u3=1;note("Added Blueprint v3 plans to room notes");await persist()}
+  if(!S.u4){for(const step of S.steps)if(step.n==="Halifax mortgage valuation")step.n="NatWest mortgage valuation";S.u4=1;note("Updated mortgage valuation lender to NatWest");await persist()}
   sb.channel("state").on("postgres_changes", {event: "*", schema: "public", table: "app_state"}, p => {
-    const r = p.new;if(!r || r.id !== "main" || r.updated_by === me) return;
-    S = r.data;cacheLocalState(S,r.updated_at||new Date().toISOString());const l = S.log[0];toast(r.updated_by.split("@")[0] + ": " + (l ? l.t : "updated"));
+    const r = p.new;if(!r || r.id !== "main" || r.updated_by === me+"#"+clientId) return;
+    S = r.data;cacheLocalState(S,r.updated_at||new Date().toISOString());const l = S.log[0];toast(String(r.updated_by||"Someone").split("#")[0].split("@")[0] + ": " + (l ? l.t : "updated"));
     if(["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName)) pend = true; else render();
   }).subscribe();
   const pc = sb.channel("presence", {config: {presence: {key: me}}});
@@ -192,7 +193,7 @@ async function boot(){
     .subscribe(async s => {if(s === "SUBSCRIBED") await pc.track({at: Date.now()})});
   render();
 }
-function loginView(){$("#app").innerHTML = '<div class="card" style="max-width:380px;margin:12vh auto"><h1>Our Home Journey</h1><label>Email</label><input id="em" type="email" autocomplete="username"><label>Password</label><input id="pw" type="password" autocomplete="current-password"><div class="row"><button class="btn" onclick="login()">Sign in</button></div><div id="err" class="sub" style="margin-top:8px"></div></div>'}
+function loginView(){$("#app").innerHTML = '<div class="card" style="max-width:380px;margin:12vh auto"><h1>Our Home Journey</h1><p class="sub">Your saved journey syncs across devices. Sign in with the same account to access it.</p><label>Email</label><input id="em" type="email" autocomplete="username"><label>Password</label><input id="pw" type="password" autocomplete="current-password"><div class="row"><button class="btn" onclick="login()">Sign in</button></div><div id="err" class="sub" style="margin-top:8px"></div></div>'}
 async function login(){const {error} = await sb.auth.signInWithPassword({email: $("#em").value.trim(), password: $("#pw").value});if(error)$("#err").textContent = error.message;else boot()}
 async function out(){await sb.auth.signOut();location.reload()}
 window.addEventListener("focusout", () => setTimeout(() => {if(pend && !["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName)){pend = false;render()}}, 50));
@@ -565,7 +566,7 @@ async function syncDraft(){
   syncing = true;
   const vals = formVals(), sig = JSON.stringify(vals);
   try{
-    const {error} = await sb.from("app_state").upsert({id: "draft:" + userId, data: {forms: vals, t: D()._t || Date.now()}, updated_by: me, updated_at: new Date().toISOString()});
+    const {error} = await sb.from("app_state").upsert({id: "draft:" + userId, data: {forms: vals, t: D()._t || Date.now()}, updated_by: me+"#"+clientId, updated_at: new Date().toISOString()});
     if(!error) formSig = sig;
   }finally{syncing = false}
 }
@@ -647,9 +648,9 @@ const MAILS = [
  {title: "Solicitor: progress update", subject: c => "Progress update: purchase of " + c.addr,
   body: c => `Hello,\n\nCould you give us a short update on our purchase of ${c.addr}? In particular:\n\n1. Have the searches been ordered, and when do you expect them back?\n2. Has the Lifetime ISA withdrawal request been started?\n3. Is there anything else you need from us?\n\nThank you,\n${sig(c)}`},
  {title: "Adviser: postcode and self-employment date", subject: c => "Details you asked for: " + c.addr,
-  body: c => `Hello,\n\nHere are the details you asked for:\n\nFull postcode of the property: [add postcode]\nDate Ikram moved from the limited company to self-employed: [add date]\n\nCould you also confirm whether the Halifax application has been submitted, and what happens next?\n\nThank you,\n${sig(c)}`},
+  body: c => `Hello,\n\nHere are the details you asked for:\n\nFull postcode of the property: [add postcode]\nDate Ikram moved from the limited company to self-employed: [add date]\n\nCould you also confirm whether the NatWest application has been submitted, and what happens next?\n\nThank you,\n${sig(c)}`},
  {title: "Adviser: valuation and mortgage offer timing", subject: c => "Valuation and mortgage offer timing: " + c.addr,
-  body: c => `Hello,\n\nCould you tell us:\n\n1. When the Halifax valuation is booked.\n2. When we should expect the mortgage offer.\n3. The rate, term and monthly payment on the product you recommend.\n\nWe would like the offer to land well before our target completion date.\n\nThank you,\n${sig(c)}`},
+  body: c => `Hello,\n\nCould you tell us:\n\n1. When the NatWest valuation is booked.\n2. When we should expect the mortgage offer.\n3. The rate, term and monthly payment on the product you recommend.\n\nWe would like the offer to land well before our target completion date.\n\nThank you,\n${sig(c)}`},
  {title: "Surveyor: RICS Level 2 quote", subject: c => "Quote request: RICS Level 2 Homebuyer Survey, " + c.addr,
   body: c => `Hello,\n\nWe are buying ${c.addr}, a freehold three-bedroom terraced house. Please could you quote for a RICS Level 2 Homebuyer Survey and tell us your earliest availability?\n\nThe house is tenanted at the moment and should be empty from around mid-January 2027.\n\nThank you,\n${sig(c)}`}
 ];
