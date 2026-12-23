@@ -116,7 +116,7 @@ const DEFAULT = () => ({
 });
 const STAT = ["Interested","Viewing booked","Viewed","Offer made","Offer accepted","Rejected","Chosen"];
 const TABS = [["journey","Journey"],["plan","Master plan"],["props","Properties"],["budget","Budget"],["house","3D house"],["log","Log"]];
-let S = null, me = "", userId = "", clientId = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2), tab = "journey", saveT = null, pend = false, noteDrafts = Object.create(null), pendingPhotos = Object.create(null), savingChanges = false;
+let S = null, me = "", userId = "", clientId = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2), cloudUpdatedAt = "", refreshingCloud = false, tab = "journey", saveT = null, pend = false, noteDrafts = Object.create(null), pendingPhotos = Object.create(null), savingChanges = false;
 
 function toast(t){const e = $("#toast");e.textContent = t;e.className = "show";clearTimeout(toast.h);toast.h = setTimeout(() => e.className = "", 3000)}
 function note(t){S.log.unshift({d: new Date().toISOString(), t, by: me});toast(t)}
@@ -124,8 +124,30 @@ function localStateKey(){return "malikram-home-journey:"+userId}
 function readLocalState(){try{const cached=JSON.parse(localStorage.getItem(localStateKey())||"null");return cached?.data&&typeof cached.updatedAt==="string"?cached:null}catch{return null}}
 function cacheLocalState(data=S, updatedAt=new Date().toISOString()){try{localStorage.setItem(localStateKey(),JSON.stringify({data,updatedAt}));return true}catch(error){toast("Could not keep a local backup: "+error.message);return false}}
 function save(){cacheLocalState();clearTimeout(saveT);saveT = setTimeout(async () => {saveT = null;const ok = await persist(), saved = $("#saved");if(saved){saved.textContent = ok ? "✓ Saved" : "Cloud save failed";saved.className = "on"}}, 400)}
-async function persist(){const updated_at=new Date().toISOString();cacheLocalState(S,updated_at);const {error} = await sb.from("app_state").upsert({id: "main", data: S, updated_by: me+"#"+clientId, updated_at});if(error){toast("Cloud save failed; changes are saved on this device. "+error.message);return false}return true}
+async function persist(){const updated_at=new Date().toISOString();cacheLocalState(S,updated_at);const {error} = await sb.from("app_state").upsert({id: "main", data: S, updated_by: me+"#"+clientId, updated_at});if(error){toast("Cloud save failed; changes are saved on this device. "+error.message);return false}cloudUpdatedAt=updated_at;return true}
 const hasOwn=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
+function applyCloudState(row){
+  if(!row||row.id!=="main"||!row.data)return false;
+  const updatedAt=row.updated_at||"";
+  if(updatedAt&&updatedAt<=cloudUpdatedAt)return false;
+  if(row.updated_by===me+"#"+clientId){cloudUpdatedAt=updatedAt||cloudUpdatedAt;return false}
+  if(saveT!==null||savingChanges)return false;
+  cloudUpdatedAt=updatedAt||new Date().toISOString();
+  S=row.data;cloudFail=false;cacheLocalState(S,cloudUpdatedAt);
+  const l=S.log?.[0];toast(String(row.updated_by||"Someone").split("#")[0].split("@")[0]+": "+(l?l.t:"updated"));
+  if(["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName))pend=true;else render();
+  return true;
+}
+async function refreshCloudState(){
+  if(!userId||refreshingCloud||document.visibilityState==="hidden"||saveT!==null||savingChanges)return;
+  refreshingCloud=true;
+  try{
+    const {data,error}=await sb.from("app_state").select("id,data,updated_by,updated_at").eq("id","main").maybeSingle();
+    if(error){cloudFail=true;return}
+    if(data)applyCloudState(data);
+    else cloudFail=true;
+  }finally{refreshingCloud=false}
+}
 function setSaveStatus(key,text){document.querySelectorAll("[data-save-status]").forEach(e=>{if(e.dataset.saveStatus===key){e.textContent=text;e.className="on"}})}
 function setNoteDraft(key, value){noteDrafts[key]=value;setSaveStatus(key,"Unsaved changes")}
 function pendingKeys(){return [...new Set([...Object.keys(noteDrafts),...Object.keys(pendingPhotos)])]}
@@ -177,7 +199,7 @@ async function boot(){
   if(error&&!cached){$("#app").innerHTML = '<div class="card">Could not load: ' + esc(error.message) + '</div>';return}
   if(error){S=cached.data;toast("Cloud unavailable; showing the saved copy on this device.")}
   else if(cached&&(!data||cached.updatedAt>(data.updated_at||""))){S=cached.data;await persist()}
-  else if(data){S=data.data;cacheLocalState(S,data.updated_at||new Date().toISOString())}
+  else if(data){S=data.data;cloudUpdatedAt=data.updated_at||"";cacheLocalState(S,data.updated_at||new Date().toISOString())}
   else {S=DEFAULT();await persist()}
   if(!S.u1){S.u1 = 1;const v = S.props.find(p => p.id === "vickers");if(v){v.price = 360000;v.notes = (v.notes || "").replace("£350,000", "£360,000").replace("16 Dec 2026", "22/12/2026")}S.b.price = 360000;const o = S.steps.find(s => s.n === "Offer accepted");if(o){o.done = true;o.date = "2026-12-22"}note("Price updated to £360,000, accepted 22/12/2026");await persist()}
   if(!S.u2){S.u2 = 1;S.rooms=S.rooms||{};S.rooms.conservatory=S.rooms.conservatory||{};S.rooms.conservatory.note=CONSERVATORY_NOTES;note('Added the conservatory pond and planting plan');await persist()}
@@ -189,11 +211,16 @@ async function boot(){
     if(S.costs&&!S.costs.some(c=>/Acorn AML/i.test(c.n)))S.costs.push({n:"Acorn AML check",a:108});
     S.u5=1;note("Added the Complete Master Blueprint and updated purchase figures");await persist()
   }
-  sb.channel("state").on("postgres_changes", {event: "*", schema: "public", table: "app_state"}, p => {
-    const r = p.new;if(!r || r.id !== "main" || r.updated_by === me+"#"+clientId) return;
-    S = r.data;cacheLocalState(S,r.updated_at||new Date().toISOString());const l = S.log[0];toast(String(r.updated_by||"Someone").split("#")[0].split("@")[0] + ": " + (l ? l.t : "updated"));
-    if(["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName)) pend = true; else render();
-  }).subscribe();
+  if(!S.u6){
+    S.rooms=S.rooms||{};
+    for(const [key,plan] of Object.entries(PDF_ROOM_PLANS)){const r=S.rooms[key]=S.rooms[key]||{};if(!r.planV4)r.planV4=plan}
+    S.u6=1;note("Distributed the master blueprint into the matching room plans");await persist()
+  }
+  sb.channel("state").on("postgres_changes", {event: "*", schema: "public", table: "app_state"}, p => applyCloudState(p.new))
+    .subscribe(status=>{if(status==="SUBSCRIBED")refreshCloudState();else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT")cloudFail=true});
+  addEventListener("focus",refreshCloudState);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshCloudState()});
+  setInterval(refreshCloudState,30000);
   const pc = sb.channel("presence", {config: {presence: {key: me}}});
   pc.on("presence", {event: "sync"}, () => {online = Object.keys(pc.presenceState()).filter(k => k !== me);updatePresence()})
     .subscribe(async s => {if(s === "SUBSCRIBED") await pc.track({at: Date.now()})});
@@ -255,7 +282,7 @@ Plants: submerged/floating £18–£26; marginal baskets £28–£39; lily and r
 Trade labour: shell subtotal £1,180–£1,930. Materials subtotal £1,397–£2,261.</div></details>
 <p class="sub" style="margin-top:12px"><b>Hold point:</b> Do not order materials or start work until tenants have vacated, the RICS Level 2 survey is complete, legal completion has taken place, and structural/building-control and trade checks are satisfied. Dining and bathroom costs are not included.</p></div>`;
 
-const MASTER_PLAN_HTML = `<div class="card"><h2>12 Vickers Road, Erith, DA8 1PH</h2><p class="sub">Complete Master Blueprint · purchase, winter plant care, structural works, indoor styling and garden. Planning figures and dates below are from the supplied blueprint; confirm current costs and professional requirements before committing.</p><div class="plan-note"><b>Property & aspect</b><div class="sub">About 898 sq ft internally. Southwest-facing front garden: about 10–12 × 14 ft (150 sq ft). Northeast-facing rear garden: about 46 × 14 ft (648 sq ft), with a 10 × 14 ft raised composite deck, central lawn and rear summerhouse/deck.</div></div></div>
+const MASTER_PLAN_HTML = `<div class="card"><h2>12 Vickers Road, Erith, DA8 1PH</h2><p class="sub">Complete Master Blueprint · purchase, winter plant care, structural works, indoor styling and garden. Open the 3D House tab and choose a room to see its matching renovation and planting section. Planning figures and dates below are from the supplied blueprint; confirm current costs and professional requirements before committing.</p><div class="plan-note"><b>Property & aspect</b><div class="sub">About 898 sq ft internally. Southwest-facing front garden: about 10–12 × 14 ft (150 sq ft). Northeast-facing rear garden: about 46 × 14 ft (648 sq ft), with a 10 × 14 ft raised composite deck, central lawn and rear summerhouse/deck.</div></div></div>
 <div class="card"><h2>Phase 1 · Winter care & legal / mortgage completion · Dec 2026–Feb 2027</h2><h3>Legal and mortgage sequence</h3><div class="step"><span class="n"><b>Offer and AML · completed Dec 2026.</b> Offer £360,000 accepted through Acorn (Carly Whitewood); Lifetime Legal AML facial recognition £108 incl. VAT. Confirm the Memorandum of Sale reaches Birchall Blackburn Law and the property is marked SSTC on 4 Jan 2027.</span></div><div class="step"><span class="n"><b>Mortgage · submit Dec 2026 / Jan 2027.</b> Charles Cameron (Charlotte Chidley), NatWest 95% LTV: £342,000 loan and £18,000 deposit, no product or broker fee, free basic valuation, 20% annual penalty-free overpayments. On a 25-year term: 5-year fixed at 5.78%, quoted £2,157.75/month, or 2-year fixed at 5.75%, quoted £2,151.54/month. Confirm product choice and illustrations with the adviser.</span></div><div class="step"><span class="n"><b>Conveyancing and LISA · Jan–Feb 2027.</b> Birchall Blackburn Law, reference 638945/1. Legal fees £1,724.80 incl. VAT and £60 discount; first-time buyer SDLT £3,000; allow £150–£324 possible tenancy/lender extras. Submit the LISA Investor Declaration early.</span></div><div class="step"><span class="n"><b>RICS Level 2 survey · mid-Jan 2027.</b> Wait until tenants have left so the surveyor sees an empty home. Do not order renovation materials until both survey and legal completion are complete.</span></div><h3 style="margin-top:18px">Overwinter ordered plants · late Dec–Apr</h3><ul><li><b>8 Tête-à-Tête daffodils:</b> plant about 10 cm deep and 5–8 cm apart in drained balcony planters; water lightly only if compost is dry; keep away from poultry.</li><li><b>3 Fargesia murieliae ‘Rufa’ umbrella bamboo:</b> hardy and clump-forming; plant on the left rear boundary beside sheds/run when soil is workable, or hold in pots until completion.</li><li><b>Two 2–3 ft Canary Island date palms:</b> keep bright and frost-free until April/May.</li><li><b>Australian tree fern:</b> overwinter indoors in warm humidity until after May’s last frost.</li><li><b>Yucca, philodendrons and polka-dot plants:</b> bright indirect light indoors. <b>Sundew:</b> rain, distilled or deionised water only; avoid mineral-rich tap water.</li></ul></div>
 <div class="card"><h2>Phase 2 · Structural renovations & conservatory pond · after completion</h2><p class="sub">Do disruptive, dusty and plumbing work before decorating or landscaping. Confirm permissions, building control, structural design, drainage, ventilation and electrical work with qualified professionals.</p><h3>Whole-house sequence</h3><ul><li><b>Family bathroom (former Bedroom 3, 11 ft 6 in × 7 ft 10 in):</b> full bath, separate walk-in shower, WC, vanity and humidistat extractor. The proposed position is above the kitchen drainage stack; verify drainage route and retain Bedrooms 1 and 2.</li><li><b>Dining area (former shower room, 7 ft 9 in × 7 ft 6 in):</b> remove sanitaryware, level and insulate floor, open flow from kitchen, and install a structural lintel/opening with 1200 mm exterior-grade double-glazed French doors to the conservatory.</li><li><b>Conservatory / Shed 1 (4 ft 3 in × 3 ft 11 in):</b> retain brick walls and mono-pitch roof; proposed 600 × 600 mm (or 500 × 500 mm) triple-glazed rooflight, pitched flashing, insulated/skimmed ceiling and humidistat fan set around 60% RH.</li><li><b>Storage/laundry / Shed 2 (4 ft 3 in × 3 ft 11 in):</b> garden access, full-height insulated separation from conservatory, stacked washer/dryer and tool storage.</li></ul><h3>Direct-earth EPDM pond · build then cycle 6 weeks</h3><ol><li><b>Engineer/Building Control hold point:</b> before excavation, verify foundations, slab, services, damp proofing, waterproofing and structural suitability. Do not cut or excavate the house/conservatory floor until professionally approved. Blueprint concept: keep a 25–30 cm concrete margin from brick walls; pit about 75 × 65 × 45 cm (170–190 L) with sloped sides and a 15 cm shelf at 20 cm depth.</li><li><b>Base and liner:</b> firm earth, 2 cm damp sharp-sand blinding, heavy geotextile fleece and 2 × 2 m 1.0 mm EPDM liner.</li><li><b>Edge and finish:</b> fold liner over the concrete margin, secure a rounded river-boulder rim without puncturing liner, and finish about 1.2 m² of surrounding floor in natural slate. Have the detail checked for water ingress and safe loads.</li><li><b>Hardware:</b> washed 20–40 mm river cobbles, pre-soaked bogwood, OASE Filtral UVC 1500 (or Blagdon Inpond 5-in-1 2000), and 12 V IP68 warm-white 2700–3000 K underwater LED on a timer; use suitable RCD-protected electrical installation.</li><li><b>Weeks 1–3, plant and cycle:</b> dechlorinated water and filter starter (Tetra FilterActive or OASE BioKick). Deep floor: pygmy water lily, 2 bunches hornwort and curled pondweed. Shelf: dwarf sweet flags ‘Ogon’ and ‘Variegatus’, water mint and marsh marigold in mesh baskets. Surface/rim: frogbit, maidenhair fern and creeping Jenny ‘Aurea’.</li><li><b>Weeks 4–6, livestock:</b> do not stock until tests show ammonia 0 and nitrite 0. Blueprint stocking proposal: 10 cherry shrimp, 5 long-fin and 3 golden white cloud mountain minnows at week 4; 5 Youkihi orange and 3 platinum white medaka at week 6. Confirm pond volume, temperature, water parameters, compatibility and humane stocking with an aquatic specialist first.</li></ol></div>
 <div class="card"><h2>Phase 3 · Indoor plants & scent · after painting and wet trades</h2><ul><li><b>Living room, southwest bay:</b> owned Bird of Paradise; Madagascar jasmine (to buy); ordered 50 cm yucca; 1–2 Birkin/Imperial philodendrons. Keep jasmine still once buds form.</li><li><b>Sunny dining/kitchen sill:</b> scented-leaf geranium ‘Attar of Roses’ (to buy), Sundew and spring pots of ginger, turmeric, lemongrass and ‘Apache’ chilli. Sundew gets the brightest sill and rainwater only.</li><li><b>Humid family bathroom:</b> Hoya carnosa/bella (to buy), 3 ordered polka-dot plants, ‘Fun Bun’ philodendron; tree fern stays indoors over winter.</li><li><b>Bedroom 1 or 2 doorway:</b> owned 5 ft golden pothos on a bright dresser/plinth; guide vines over architrave using clear leaf clips, clipping stems rather than aerial roots.</li><li><b>Unheated conservatory pond corners:</b> Kentia palm, umbrella papyrus and Boston fern; place clear of French-door swing and keep pond conditions suitable for the selected livestock.</li></ul></div>
@@ -448,6 +475,69 @@ Keep the existing first-floor bedroom (12ft 2in × 9ft 2in).`,
 bed3:`FIRST-FLOOR FAMILY BATHROOM — CONVERTED FROM BEDROOM 3
 Room size: 11ft 6in × 7ft 10in (3.50m × 2.38m). Plan a full-sized bath, separate walk-in shower, WC and vanity basin. The bathroom is above the ground-floor kitchen/drainage stack; have a plumber confirm the route and capacity, including the rear exterior soil-pipe connection, before fixing the layout.`
 };
+const PDF_ROOM_PLANS={
+front:`FRONT GARDEN & ENTRANCE — SOUTHWEST-FACING
+Approx. 10–12 × 14 ft (150 sq ft); preserve clear access to the neighbour's doorway.
+
+JANUARY–MARCH 2027 · PREPARE
+Improve the top 20–25 cm of heavy clay along the inside front wall and right edge of the brick path. Mix 2 parts loam topsoil with 1 part horticultural grit and mound 5–10 cm above path level. Allow 6–8 × 25 L topsoil, 4–5 × 20 kg grit and 4–5 × 20 kg pea shingle. Fit stainless wall wires 30–35 cm apart over the left brick pier and door arch.
+
+APRIL–MAY 2027 · PLANT
+Plant 15 English lavender ('Hidcote' or 'Munstead') 30–35 cm apart with 3–5 cm pea-shingle mulch. Add star jasmine at the left pier for evening scent. Place the owned 3 ft Mexican fan palm in a 45–50 cm terracotta pot centre-right, keeping the neighbour's entrance clear.`,
+reception:`LIVING / RECEPTION ROOM — SOUTHWEST BAY WINDOW
+Keep the existing reception room (16 ft 8 in into bay × 11 ft 7 in). Plant and styling allocation: owned 2-year Bird of Paradise as the bay-window anchor; Madagascar jasmine (to buy) on a side table for fragrance; ordered 50 cm yucca on a raised stand; and 1–2 Birkin/Imperial philodendrons. Keep Madagascar jasmine in place once buds form.`,
+kitchen:`KITCHEN — RETAIN AND CONNECT TO DINING
+Existing kitchen: 14 ft 2 in × 8 ft 5 in. Open the flow to the converted dining area; have the structural opening and services checked before work.
+
+SUNNY REAR WINDOWSILL
+Place scented-leaf geranium 'Attar of Roses' (to buy) and the ordered Sundew here. Sundew needs the brightest sill and rainwater, distilled or deionised water only. Start ginger, turmeric, lemongrass and 'Apache' chilli in pots near the kitchen/deck doors for easy access.`,
+shower:`GROUND-FLOOR DINING AREA — CONVERTED FROM SHOWER ROOM
+Room: 7 ft 9 in × 7 ft 6 in (2.38 m × 2.29 m). Strip out old sanitaryware, level and insulate the floor, then open the kitchen/dining flow. Create a professionally designed structural opening with lintel and fit 1200 mm exterior-grade double-glazed French doors into the conservatory to limit humidity migration. Confirm structure, permissions, drainage and ventilation before work.
+
+Connects kitchen planting and conservatory access; keep door swing and route clear.`,
+conservatory:`CONSERVATORY & IN-GROUND POND — ATTACHED SHED 1
+Room: 4 ft 3 in × 3 ft 11 in (1.30 m × 1.20 m). Retain brick walls and continuous mono-pitch roof. Proposed central 600 × 600 mm (or 500 × 500 mm) triple-glazed rooflight, pitched flashing, insulated/skimmed ceiling, weatherstripped 1200 mm doors from dining and humidistat extraction around 60% RH vented outdoors.
+
+POND DESIGN — CONCEPT ONLY, NOT CONSTRUCTION APPROVAL
+Before excavation, obtain structural/building-control approval and verify foundations, slab, utilities, waterproofing and safe loads. Do not cut or excavate the floor without written professional clearance. Concept: direct-earth pit about 75 × 65 × 45 cm (170–190 L), sloped sides and a 15 cm shelf at 20 cm depth, while retaining the proposed 25–30 cm concrete margin by brick walls. Firm earth, 2 cm damp sharp-sand blinding, 2 × 2 m protective geotextile and 2 × 2 m 1.0 mm EPDM liner. Fold liner over the approved concrete edge; finish with rounded river boulders and about 1.2 m² natural slate. No brick basin.
+
+HARDWARE & PLANTING
+Proposed OASE Filtral UVC 1500 (or Blagdon Inpond 5-in-1 2000), washed 20–40 mm river cobbles, pre-soaked bogwood, and 12 V IP68 warm-white 2700–3000 K light. Use professionally checked, RCD-protected electrical installation. Deep floor (~45 cm): pygmy water lily, 2 bunches hornwort and curled pondweed. Shelf (15–20 cm): 'Ogon' and 'Variegatus' dwarf sweet flags, water mint and marsh marigold in mesh baskets. Surface/rim: frogbit, maidenhair fern and creeping Jenny 'Aurea'. Keep Kentia palm, umbrella papyrus and Boston fern clear of French-door swing.
+
+6-WEEK WATER CYCLE & STOCKING
+Weeks 1–3: dechlorinated water, plants and filter starter (Tetra FilterActive or OASE BioKick); test with an API kit. Do not add animals until ammonia = 0 and nitrite = 0 (and nitrate below 20 ppm). Proposed week 4: 10 cherry shrimp and 8 white cloud minnows (5 long-fin, 3 golden). Week 6: 8 medaka (5 Youkihi orange, 3 platinum white). Confirm temperature, pond volume, water quality, compatibility and humane stocking with an aquatic specialist first; keep the proposed pond unheated.`,
+laundry:`STORAGE / LAUNDRY — REAR SHED 2
+Room: 4 ft 3 in × 3 ft 11 in (1.30 m × 1.20 m), accessed from the garden. Plan a stacked washer/dryer and garden-tool storage. The shed shares the mono-pitch roof; provide a full-height insulated brick/stud separation from the humid conservatory. Have plumbing, drainage, ventilation and electrics designed and installed by qualified trades.`,
+garden:`REAR GARDEN — NORTHEAST-FACING
+Approx. 46 × 14 ft (648 sq ft): about 10 × 14 ft raised composite deck, central lawn and rear summerhouse/deck. Keep access between house, French doors, garden and laundry shed clear.
+
+ZONE 1 · DECK
+Flank steps with the two Canary Island date palms; put the tree fern in the shaded white-outbuilding corner in May. Keep ginger, turmeric, lemongrass and Cayenne/Jalapeño pots along the sunny right fence.
+
+ZONE 2 · LAWN THRESHOLD / FORWARD RIGHT
+Place the dried willow arch at the foot of the deck steps. Keep the pedestal bird bath and shepherd's-crook feeder forward beside the right-hand roses, well separated from the Silkies for avian-flu biosecurity.
+
+ZONE 3 · SUNNY RIGHT BORDER
+Three breathable-membrane-lined wooden trellis planters, about 120 × 50 × 50 cm with 150–180 cm trellises, filled 60/40 compost/topsoil. Planter 1: 'Sungold' cordon tomato, aubergine and basil. Planter 2: spring garlic (Feb/Mar), coriander and caraway (Apr/May). Planter 3: bay, rosemary, salad greens and radishes. The 50 cm planters help protect crops from poultry; keep existing roses.
+
+ZONE 4 · SHADED REAR-LEFT / SUMMERHOUSE
+Plant 3 clump-forming umbrella bamboo along the left border. Set PawHut coop (92 × 64 × 69 cm) on the summerhouse deck with drip tray and non-slip ramp to a 6 × 4 ft clear-roofed weldmesh run on rear-left lawn. Add a 40 cm fox anti-dig skirt and hardwood chips. Three Silkie bantams; supervised free-ranging only. Register the flock on the free GOV.UK Poultry Register and check current poultry guidance.`,
+bed1:`BEDROOM 1 — RETAIN
+Keep the existing first-floor bedroom (14 ft 2 in × 10 ft 9 in).
+
+PLANT OPTION
+The 5 ft golden pothos may go in Bedroom 1 or Bedroom 2. Place on a bright dresser/plinth near the doorway and guide vines over the architrave with clear leaf clips; clip stems, not aerial roots, and keep the pot top in daylight.`,
+bed2:`BEDROOM 2 — RETAIN
+Keep the existing first-floor bedroom (12 ft 2 in × 9 ft 2 in).
+
+PLANT OPTION
+Alternative location for the 5 ft golden pothos: place on a bright dresser/plinth near the doorway and guide vines over the architrave with clear leaf clips; clip stems, not aerial roots, and keep the pot top in daylight.`,
+bed3:`FIRST-FLOOR FAMILY BATHROOM — CONVERTED FROM BEDROOM 3
+Room: 11 ft 6 in × 7 ft 10 in (3.50 m × 2.38 m). Plan a full-sized bath, separate walk-in shower, WC, vanity and humidistat extractor. The room sits above the kitchen/drainage stack; confirm route, capacity and rear exterior soil-pipe connection with a plumber before layout/build.
+
+PLANTS
+Humid-room planting: Hoya carnosa or bella (to buy), 3 ordered polka-dot plants, and Philodendron 'Fun Bun'. Keep the Australian tree fern indoors in warm humidity over winter and move it outside only after the last frost in May.`
+};
 let cur=null;
 const room=k=>{S.rooms=S.rooms||{};const r=S.rooms[k]=S.rooms[k]||{};r.note=r.note||"";r.photos=r.photos||[];return r};
 function pickRoom(k){selRoom(k);cur=k;drawSheet(true);$("#sheet").classList.add("show","in");setTimeout(()=>$("#sheet").classList.remove("in"),500)}
@@ -458,6 +548,7 @@ function drawSheet(force){if(!cur||(!force&&document.activeElement.id==="rn"))re
   ${(FINISHEDPICS[cur]||[]).length?`<label>Finished look inspiration</label><div class="gal">${FINISHEDPICS[cur].map(n=>`<div class="ph"><img src="${PICS[n]}" alt="${esc(m.n)} finished look" onclick="zoom(this.src)"></div>`).join("")}</div>`:""}
   <label>Our photos</label><div class="sub">Photos and notes save to the cloud automatically a few seconds after you add them.</div><div class="gal" data-pending-key="room:${cur}">${r.photos.map((p,j)=>`<div class="ph"><img src="${esc(purl(p))}" alt="Our photo" onclick="zoom(this.src)"><button aria-label="Remove photo" onclick="delRoomPhoto(${j})">×</button></div>`).join("")}${renderPendingPhotos("room:"+cur)}<label class="add" id="addbox">+ Add photo<input type="file" accept="image/*" multiple hidden data-key="room:${cur}" onchange="queuePhotos(this.dataset.key,this)"></label></div>
   ${r.planV3?`<div class="plan-note"><label>Blueprint v3 · plan after changes</label><div class="sub">${esc(r.planV3)}</div></div>`:""}
+  ${r.planV4?`<div class="plan-note"><label>Master blueprint · ${esc(m.n)}</label><div class="sub">${esc(r.planV4)}</div></div>`:""}
   <label for="rn">Our notes <span id="saved" data-save-status="room:${cur}">✓ Saved</span></label><textarea id="rn" placeholder="Ideas, measurements, things to buy" data-note-key="room:${cur}" oninput="setNoteDraft(this.dataset.noteKey,this.value)">${esc(hasOwn(noteDrafts,"room:"+cur)?noteDrafts["room:"+cur]:r.note)}</textarea><div class="row"><button class="btn" onclick="saveSection('room:${cur}')">Save photos & notes</button></div>`}
 function typeRoom(v){setNoteDraft("room:"+cur,v)}
 function favRoom(){const r=room(cur);r.fav=!r.fav;if(r.fav)burst();note((r.fav?"Loved: ":"Unloved: ")+RM[cur].n);save();drawSheet(true)}
