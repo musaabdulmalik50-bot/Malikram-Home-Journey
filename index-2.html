@@ -46,6 +46,9 @@ label{display:block;font-size:.76rem;color:var(--mute);margin:8px 0 4px}
 .btn{background:var(--ink);color:var(--bg);border:1px solid var(--ink);border-radius:999px;padding:8px 16px;cursor:pointer;font:inherit;font-size:.86rem;width:auto;transition:transform .2s,opacity .2s}
 .btn:hover{transform:translateY(-2px)}.btn:active{transform:scale(.96)}
 .btn.g{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.mode-toggle{background:transparent;color:var(--ink);border-color:var(--line)}
+.btn.mode-toggle.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.mode-toggle:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .row{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:10px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
 .step{display:flex;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line);transition:padding .25s,background .25s}
@@ -71,6 +74,11 @@ footer{display:flex;justify-content:space-between;margin-top:40px;color:var(--mu
 #toast.show{opacity:1;transform:translate(-50%,0)}
 .bit{position:fixed;width:7px;height:7px;border-radius:2px;pointer-events:none;z-index:95}
 #rbtns{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+#mode-photo-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:10px 0 18px}
+.mode-concept{min-width:0;background:var(--soft);border-radius:12px;overflow:hidden}
+.mode-concept img{display:block;width:100%;height:145px;object-fit:cover}
+.mode-concept figcaption{padding:7px 9px}
+#c3d{background:linear-gradient(180deg,#edf0ec,#cfd5d1)!important}
 .rt{position:relative;aspect-ratio:4/3;border:0;padding:0;border-radius:12px;overflow:hidden;background:var(--soft);color:var(--ink);font:inherit;cursor:pointer;transition:transform .25s}
 .rt:active{transform:scale(.95)}.rt img{width:100%;height:100%;object-fit:cover}
 .rt span{position:absolute;left:0;right:0;bottom:0;padding:5px 8px;background:var(--bg);font-size:.78rem;text-align:left}
@@ -216,6 +224,11 @@ async function boot(){
     for(const [key,plan] of Object.entries(PDF_ROOM_PLANS)){const r=S.rooms[key]=S.rooms[key]||{};if(!r.planV4)r.planV4=plan}
     S.u6=1;note("Distributed the master blueprint into the matching room plans");await persist()
   }
+  if(!S.u7){
+    S.rooms=S.rooms||{};
+    for(const [key,plan] of Object.entries(PDF_ROOM_PLANS)){const r=S.rooms[key]=S.rooms[key]||{};if(!r.planV4)r.planV4=plan}
+    S.u7=1;note("Added master blueprint notes for every room");await persist()
+  }
   sb.channel("state").on("postgres_changes", {event: "*", schema: "public", table: "app_state"}, p => applyCloudState(p.new))
     .subscribe(status=>{if(status==="SUBSCRIBED")refreshCloudState();else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT")cloudFail=true});
   addEventListener("focus",refreshCloudState);
@@ -301,62 +314,86 @@ log: () => `<div class="card"><h2>Add a note</h2><textarea id="l-t" placeholder=
 };
 
 /* ---------- 3D house ---------- */
-let T3 = {}, online = [];
+let T3 = {}, online = [], houseMode = "now";
 var RM={
-front:{n:"Front garden",f:0,x:0.4,z:-3,w:3.9,d:2.1,c:0x8fbf8f,ph:[0],t:"Front garden and entrance",slab:1},
-reception:{n:"Reception room",f:0,x:0.8,z:-0.87,w:3.52,d:5.07,c:0xe0a458,ph:[2],t:"16ft 8in (into bay) x 11ft 7in"},
-kitchen:{n:"Kitchen",f:0,x:0,z:4.2,w:4.32,d:2.57,c:0xd9c9a8,ph:[1,6],t:"14ft 2in x 8ft 5in"},
-shower:{n:"Dining area",f:0,x:0,z:6.77,w:2.36,d:2.29,c:0xd9c9a8,ph:[9],t:"7ft 9in x 7ft 6in. Converted from the shower room."},
-conservatory:{n:"Conservatory (first shed)",f:0,x:0,z:9.06,w:1.3,d:1.2,c:0x9ccf9a,ph:[11],t:"4ft 3in x 3ft 11in. Planned: double doors from the dining area, a rooflight and an indoor pond."},
-laundry:{n:"Laundry and storage (second shed)",f:0,x:0,z:10.26,w:1.3,d:1.2,c:0xcfc7bb,ph:[],t:"4ft 3in x 3ft 11in. Planned: laundry or storage."},
-garden:{n:"Garden",f:0,x:0,z:11.5,w:4.3,d:14,c:0x7fae6f,ph:[4,5,10],t:"About 45ft 11in x 14ft 1in, with two small sheds",slab:1},
-bed1:{n:"Bedroom 1",f:1,x:0,z:0,w:4.32,d:3.27,c:0xe6b8a8,ph:[3],t:"14ft 2in x 10ft 9in"},
-landing:{n:"Stairs and landing",f:1,x:0,z:3.27,w:1.53,d:3.7,c:0xcfc7bb,ph:[],t:"Stairs down to the ground floor"},
-bed2:{n:"Bedroom 2",f:1,x:1.53,z:3.27,w:2.79,d:3.7,c:0xc8d6a8,ph:[7],t:"12ft 2in x 9ft 2in"},
-bed3:{n:"Family bathroom",f:1,x:0,z:6.97,w:2.38,d:3.5,c:0x9fc3d6,ph:[8],t:"11ft 6in x 7ft 10in. Converted from Bedroom 3."}};
+front:{n:"Front garden",f:0,x:0.4,z:-3,w:3.9,d:2.1,c:0x777a68,ph:[0],t:"Front garden and entrance",slab:1},
+reception:{n:"Reception room",f:0,x:0.8,z:-0.87,w:3.52,d:5.07,c:0xb5aa98,ph:[2],t:"16ft 8in (into bay) x 11ft 7in"},
+kitchen:{n:"Kitchen",f:0,x:0,z:4.2,w:4.32,d:2.57,c:0xb4a897,ph:[1,6],t:"14ft 2in x 8ft 5in"},
+shower:{n:"Dining area",f:0,x:0,z:6.77,w:2.36,d:2.29,c:0xb7afa4,ph:[9],t:"7ft 9in x 7ft 6in. Converted from the shower room."},
+conservatory:{n:"Conservatory (first shed)",f:0,x:0,z:9.06,w:1.3,d:1.2,c:0x969b8d,ph:[11],t:"4ft 3in x 3ft 11in. Planned: double doors from the dining area, a rooflight and an indoor pond."},
+laundry:{n:"Laundry and storage (second shed)",f:0,x:0,z:10.26,w:1.3,d:1.2,c:0x9c9b95,ph:[],t:"4ft 3in x 3ft 11in. Planned: laundry or storage."},
+garden:{n:"Garden",f:0,x:0,z:11.5,w:4.3,d:14,c:0x718065,ph:[4,5,10],t:"About 45ft 11in x 14ft 1in, with two small sheds",slab:1},
+bed1:{n:"Bedroom 1",f:1,x:0,z:0,w:4.32,d:3.27,c:0xb9a79f,ph:[3],t:"14ft 2in x 10ft 9in"},
+landing:{n:"Stairs and landing",f:1,x:0,z:3.27,w:1.53,d:3.7,c:0xaaa69e,ph:[],t:"Stairs down to the ground floor"},
+bed2:{n:"Bedroom 2",f:1,x:1.53,z:3.27,w:2.79,d:3.7,c:0xb2b39f,ph:[7],t:"12ft 2in x 9ft 2in"},
+bed3:{n:"Family bathroom",f:1,x:0,z:6.97,w:2.38,d:3.5,c:0xaab8b8,ph:[8],t:"11ft 6in x 7ft 10in. Converted from Bedroom 3."}};
 function cam3(){const t=T3;t.cam.position.set(t.tg.x+t.d*Math.sin(t.ph)*Math.sin(t.th),t.tg.y+t.d*Math.cos(t.ph),t.tg.z-t.d*Math.sin(t.ph)*Math.cos(t.th));t.cam.lookAt(t.tg);t.r.render(t.sc,t.cam)}
 function setFloor(m){if(!T3.ready)return;T3.g[0].visible=m!="1";T3.g[1].visible=m!="0";T3.g[1].position.y=m=="both"?3.4:0}
 function selRoom(k){if(!T3.ready)return;const m=RM[k];if((m.f==1&&!T3.g[1].visible)||(m.f==0&&!T3.g[0].visible))setFloor("both");
   Object.keys(RM).forEach(j=>RM[j].mesh.material.emissive.setHex(j==k?0x66401a:0));
   $("#rpanel").innerHTML='<h3 style="margin:14px 0 2px">'+esc(m.n)+'</h3><div class="sub">'+esc(m.t)+'</div>'}
-function M(c,o){return new THREE.MeshLambertMaterial(Object.assign({color:c},o||{}))}
+function M(c,o){return new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:0.84},o||{}))}
 function BX(g,w,h,d,c,x,y,z,o){var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),M(c,o));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;g.add(m);return m}
 function CY(g,rt,rb,h,c,x,y,z){var m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,12),M(c));m.position.set(x,y,z);m.castShadow=true;g.add(m);return m}
 function SP(g,r,c,x,y,z,sx,sy,sz){var m=new THREE.Mesh(new THREE.SphereGeometry(r,12,10),M(c));m.position.set(x,y,z);m.scale.set(sx||1,sy||1,sz||1);m.castShadow=true;g.add(m);return m}
+function floorMaterial(k,color,w,d){
+ var cv=document.createElement("canvas");cv.width=256;cv.height=256;var c=cv.getContext("2d"),base="#"+color.toString(16).padStart(6,"0");c.fillStyle=base;c.fillRect(0,0,256,256);
+ if(k==="garden"){
+  for(var i=0;i<900;i++){var x=(i*73)%256,y=(i*139)%256;c.fillStyle=i%3?"rgba(45,76,43,.13)":"rgba(220,226,179,.12)";c.fillRect(x,y,1+(i%3),1+(i%2))}
+ }else if(k==="front"||k==="shower"||k==="conservatory"||k==="laundry"||k==="bed3"){
+  c.strokeStyle=k==="front"?"rgba(95,87,72,.25)":"rgba(88,91,88,.23)";c.lineWidth=2;
+  for(var y=0;y<=256;y+=48){c.beginPath();c.moveTo(0,y);c.lineTo(256,y);c.stroke();var shift=(Math.floor(y/48)%2)*32;for(var x=shift;x<=256;x+=64){c.beginPath();c.moveTo(x,y);c.lineTo(x,y+48);c.stroke()}}
+ }else{
+  for(var y=0;y<256;y+=48){c.fillStyle=y%96?"rgba(112,82,55,.14)":"rgba(232,218,194,.16)";c.fillRect(0,y,256,46);c.strokeStyle="rgba(81,62,47,.23)";c.lineWidth=2;c.beginPath();c.moveTo(0,y+47);c.lineTo(256,y+47);c.stroke();var offset=(Math.floor(y/48)%2)*55;for(var x=offset;x<256;x+=110){c.beginPath();c.moveTo(x,y);c.lineTo(x,y+46);c.stroke()}}
+ }
+ var tex=new THREE.CanvasTexture(cv);tex.wrapS=THREE.RepeatWrapping;tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(Math.max(1,w*1.6),Math.max(1,d*1.6));tex.anisotropy=4;if(THREE.sRGBEncoding)tex.encoding=THREE.sRGBEncoding;
+ return new THREE.MeshStandardMaterial({map:tex,roughness:0.94})
+}
 function init3D(){
  if(T3.ready||typeof THREE==="undefined")return;
  var box=document.getElementById("c3d"),W=box.clientWidth,H=box.clientHeight;
- var r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(window.devicePixelRatio||1,2));r.setSize(W,H);r.shadowMap.enabled=true;box.appendChild(r.domElement);
+ var r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(window.devicePixelRatio||1,2));r.setSize(W,H);r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;if(THREE.sRGBEncoding)r.outputEncoding=THREE.sRGBEncoding;r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.08;box.appendChild(r.domElement);
  var sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(38,W/H,0.1,300);
- sc.add(new THREE.AmbientLight(0xffffff,0.72));var dl=new THREE.DirectionalLight(0xfff2dd,0.7);dl.position.set(-10,24,-12);dl.castShadow=true;dl.shadow.mapSize.set(2048,2048);var sh=dl.shadow.camera;sh.left=-24;sh.right=24;sh.top=24;sh.bottom=-24;sh.far=90;sc.add(dl);
+ sc.background=new THREE.Color(0xe4e8e4);sc.fog=new THREE.Fog(0xe4e8e4,70,130);sc.add(new THREE.HemisphereLight(0xf4f5ee,0x77766c,0.9));sc.add(new THREE.AmbientLight(0xffffff,0.28));var dl=new THREE.DirectionalLight(0xfff2dd,1.35);dl.position.set(-10,24,-12);dl.castShadow=true;dl.shadow.mapSize.set(2048,2048);var sh=dl.shadow.camera;sh.left=-24;sh.right=24;sh.top=24;sh.bottom=-24;sh.far=90;sc.add(dl);
  var g0=new THREE.Group(),g1=new THREE.Group(),n0=new THREE.Group(),a0=new THREE.Group(),n1=new THREE.Group(),a1=new THREE.Group(),roof=new THREE.Group();
  sc.add(g0);sc.add(g1);g0.add(n0);g0.add(a0);g1.add(n1);g1.add(a1);g1.add(roof);roof.visible=false;
- T3={ready:1,r:r,sc:sc,cam:cam,g:[g0,g1],n:[n0,n1],a:[a0,a1],roof:roof,meshes:[],fish:[],pads:[],th:0.55,ph:0.95,d:46,tg:new THREE.Vector3(2.2,1,9.5),mode:"now"};
+ T3={ready:1,r:r,sc:sc,cam:cam,g:[g0,g1],n:[n0,n1],a:[a0,a1],roof:roof,meshes:[],fish:[],pads:[],th:0.55,ph:0.95,d:46,tg:new THREE.Vector3(2.2,1,9.5),mode:houseMode};
  Object.keys(RM).forEach(function(k){var m=RM[k],g=m.f?g1:g0;
-  var fl=new THREE.Mesh(new THREE.BoxGeometry(m.w,0.12,m.d),M(m.c));fl.position.set(m.x+m.w/2,0,m.z+m.d/2);fl.receiveShadow=true;fl.userData.k=k;g.add(fl);T3.meshes.push(fl);m.mesh=fl;
+  var fl=new THREE.Mesh(new THREE.BoxGeometry(m.w,0.12,m.d),floorMaterial(k,m.c,m.w,m.d));fl.position.set(m.x+m.w/2,0,m.z+m.d/2);fl.receiveShadow=true;fl.userData.k=k;g.add(fl);T3.meshes.push(fl);m.mesh=fl;
   if(!m.slab){var h=1.3,t=0.12,wc=0xf4efe6;
-   BX(g,m.w,h,t,wc,m.x+m.w/2,h/2,m.z);BX(g,m.w,h,t,wc,m.x+m.w/2,h/2,m.z+m.d);BX(g,t,h,m.d,wc,m.x,h/2,m.z+m.d/2);BX(g,t,h,m.d,wc,m.x+m.w,h/2,m.z+m.d/2)}
-  var cv=document.createElement("canvas");cv.width=256;cv.height=64;var cx=cv.getContext("2d");cx.fillStyle="rgba(30,26,22,.85)";cx.fillRect(4,8,248,48);cx.font="bold 24px system-ui,sans-serif";cx.textAlign="center";cx.fillStyle="#fff";cx.fillText(m.n.length>26?m.n.split(" (")[0]:m.n,128,42);
+   if(k!=="shower"&&k!=="conservatory")BX(g,m.w,h,t,wc,m.x+m.w/2,h/2,m.z);
+   if(k!=="kitchen"&&k!=="shower")BX(g,m.w,h,t,wc,m.x+m.w/2,h/2,m.z+m.d);
+   BX(g,t,h,m.d,wc,m.x,h/2,m.z+m.d/2);BX(g,t,h,m.d,wc,m.x+m.w,h/2,m.z+m.d/2)}
+  var cv=document.createElement("canvas");cv.width=256;cv.height=64;var cx=cv.getContext("2d");cx.fillStyle="rgba(250,250,247,.88)";cx.fillRect(4,8,248,48);cx.strokeStyle="rgba(76,82,76,.38)";cx.strokeRect(4,8,248,48);cx.font="600 22px system-ui,sans-serif";cx.textAlign="center";cx.fillStyle="#343a35";cx.fillText(m.n.length>26?m.n.split(" (")[0]:m.n,128,42);
   var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),depthTest:false}));sp.scale.set(m.w<2?2.2:3.2,m.w<2?0.55:0.8,1);sp.position.set(m.x+m.w/2,m.slab?0.7:1.9+(m.w<2&&m.z>10?0.6:0),m.z+m.d/2);g.add(sp)});
  var GL={transparent:true,opacity:0.5};
  BX(g0,0.9,1.2,0.1,0x1f3a5f,1.25,0.7,-0.9);BX(g0,1.6,0.75,0.08,0x9fd0ee,3.0,0.85,-0.9,GL);BX(g1,1.1,0.8,0.08,0x9fd0ee,1.1,0.85,-0.02,GL);BX(g1,1.1,0.8,0.08,0x9fd0ee,3.2,0.85,-0.02,GL);
  var sl=0x59606b,L=Math.atan(1.6/2.16);
  var p1=BX(roof,2.9,0.1,11.5,sl,1.03,2.1,4.8);p1.rotation.z=L;var p2=BX(roof,2.9,0.1,11.5,sl,3.29,2.1,4.8);p2.rotation.z=-L;
  BX(roof,0.25,0.14,11.5,0x3d4249,2.16,2.92,4.8);BX(roof,0.55,1.6,0.55,0xa65a3f,0.55,2.75,4.8);BX(roof,0.55,1.6,0.55,0xa65a3f,3.8,2.75,4.8);
- BX(g0,2.0,0.45,0.85,0x4b3a33,2.6,0.3,3.5);BX(g0,2.0,0.55,0.2,0x4b3a33,2.6,0.65,3.95);BX(g0,2.3,0.02,1.4,0x7d8fa8,2.6,0.08,2.2);BX(g0,1.0,0.3,0.55,0x8a6a4a,2.6,0.25,2.3);
+ BX(roof,0.82,0.06,0.82,0x565c59,1.0,2.17,9.58);BX(roof,0.68,0.025,0.68,0x9fc8d0,1.0,2.22,9.58,{transparent:true,opacity:0.68,roughness:0.2});
+ BX(n0,4.32,1.3,0.12,0xf4efe6,2.16,0.65,6.77);
+ BX(a0,1.96,1.3,0.12,0xf4efe6,3.34,0.65,6.77);
+ BX(n0,2.36,1.3,0.12,0xf4efe6,1.18,0.65,9.06);
+ BX(a0,0.55,1.3,0.12,0xf4efe6,0.275,0.65,9.06);BX(a0,0.55,1.3,0.12,0xf4efe6,2.085,0.65,9.06);
+ BX(a0,1.22,0.09,0.08,0x8a6a4a,0.91,1.27,9.06);BX(a0,0.08,1.18,0.08,0x8a6a4a,0.30,0.67,9.06);BX(a0,0.08,1.18,0.08,0x8a6a4a,1.52,0.67,9.06);BX(a0,0.06,1.18,0.08,0x8a6a4a,0.91,0.67,9.06);
+ BX(a0,0.5,0.85,0.025,0x9fc8d0,0.61,0.73,9.06,{transparent:true,opacity:0.48,roughness:0.2});BX(a0,0.5,0.85,0.025,0x9fc8d0,1.21,0.73,9.06,{transparent:true,opacity:0.48,roughness:0.2});
+ CY(a0,0.025,0.025,0.2,0xa58a63,0.86,0.75,9.0);CY(a0,0.025,0.025,0.2,0xa58a63,0.96,0.75,9.0);
+ BX(g0,2.0,0.45,0.85,0x554b41,2.6,0.3,3.5);BX(g0,2.0,0.55,0.2,0x554b41,2.6,0.65,3.95);BX(g0,2.3,0.02,1.4,0xb7b5aa,2.6,0.08,2.2);BX(g0,1.0,0.3,0.55,0x8a6a4a,2.6,0.25,2.3);
+ CY(a0,0.11,0.13,0.26,0x927c5e,1.15,0.14,0.3);SP(a0,0.25,0x4f7650,1.15,0.55,0.3,0.68,1.5,0.68);SP(a0,0.16,0x628b5b,1.02,0.78,0.25,0.7,1.2,0.7);SP(a0,0.16,0x628b5b,1.28,0.72,0.35,0.7,1.2,0.7);
+ [[3.5,5.55],[3.85,5.55],[4.05,5.75]].forEach(function(p,i){CY(a0,0.08,0.1,0.18,0x927c5e,p[0],0.1,p[1]);SP(a0,0.13,i===1?0x9d645c:0x50774b,p[0],0.32,p[1],0.75,1.1,0.75)});
  BX(g0,3.8,0.55,0.6,0xf1ece1,2.1,0.35,6.45);BX(g0,3.9,0.06,0.62,0x9a6b3d,2.1,0.65,6.45);BX(g0,0.6,0.55,1.6,0xf1ece1,4.0,0.35,5.1);BX(g0,0.6,0.06,1.6,0x9a6b3d,4.0,0.65,5.1);
  BX(g1,1.6,0.4,2.0,0xefe6dc,2.2,0.3,1.7);BX(g1,1.6,0.6,0.15,0x8a6a4a,2.2,0.6,0.75);BX(g1,1.5,0.4,1.9,0xdfe4d6,3.0,0.3,5.2);BX(g1,1.5,0.6,0.15,0x8a6a4a,3.0,0.6,4.3);
  BX(n0,0.9,0.1,0.9,0xe9eef0,0.7,0.1,8.4);BX(n0,0.4,0.4,0.6,0xffffff,1.8,0.3,8.7);BX(n0,1.2,0.04,0.6,0xcfc7bb,1.7,1.35,10.3,{});BX(n1,1.0,0.35,1.9,0xdfd9f2,1.0,0.3,8.7);
  BX(a0,1.3,0.06,0.8,0x8a6a4a,1.2,0.62,7.9);BX(a0,0.2,0.55,0.2,0x6b4f35,1.2,0.35,7.9);[[0.6,7.3],[1.8,7.3],[0.6,8.5],[1.8,8.5]].forEach(function(p){BX(a0,0.4,0.45,0.4,0x3d3a36,p[0],0.3,p[1])});
- BX(a1,1.7,0.35,0.8,0xffffff,1.2,0.3,10.0);BX(a1,0.45,0.4,0.6,0xffffff,0.35,0.3,7.6);BX(a1,0.8,0.1,0.8,0xc9743f,0.55,0.08,8.4);BX(a1,0.6,0.7,0.4,0xc9743f,0.3,0.5,9.0);
- BX(a0,0.6,0.05,0.6,0x9fd0ee,0.65,1.34,9.66,GL);
- var pond=new THREE.Mesh(new THREE.CircleGeometry(0.4,32),M(0x2f7f9a,{transparent:true,opacity:0.85}));pond.rotation.x=-Math.PI/2;pond.scale.set(1,0.85,1);pond.position.set(0.65,0.16,9.66);a0.add(pond);T3.pond=pond;
- for(var i=0;i<14;i++){var an=i/14*6.283;SP(a0,0.09,0x8a8a84,0.65+Math.cos(an)*0.44,0.15,9.66+Math.sin(an)*0.37,1,0.8,1)}
- [[0.55,9.6],[0.8,9.75],[0.72,9.52]].forEach(function(p){var pd=new THREE.Mesh(new THREE.CircleGeometry(0.08,14),M(0x4aa24f));pd.rotation.x=-Math.PI/2;pd.position.set(p[0],0.17,p[1]);a0.add(pd);T3.pads.push(pd)});
+ BX(a1,1.7,0.35,0.8,0xf8f8f4,1.2,0.3,10.0);BX(a1,1.45,0.08,0.58,0xb6d2d3,1.2,0.49,10.0);BX(a1,0.45,0.4,0.6,0xf8f8f4,0.35,0.3,7.6);CY(a1,0.22,0.22,0.14,0xfafaf8,0.58,0.34,7.68);BX(a1,0.35,0.55,0.16,0xfafaf8,0.35,0.68,7.6);BX(a1,0.8,0.1,0.8,0x8a7a68,0.55,0.08,8.4);BX(a1,0.68,0.08,0.68,0xf8f8f4,0.55,0.17,8.4);SP(a1,0.18,0xfafaf8,0.55,0.24,8.4,1.3,0.38,1.0);BX(a1,0.6,0.7,0.4,0xb8ced0,0.3,0.5,9.0,{transparent:true,opacity:0.36});
+ BX(a0,0.76,0.09,0.62,0x7d817a,0.65,0.13,9.66);var pond=new THREE.Mesh(new THREE.BoxGeometry(0.65,0.04,0.51),M(0x397d89,{transparent:true,opacity:0.78,roughness:0.22}));pond.position.set(0.65,0.2,9.66);a0.add(pond);T3.pond=pond;
+ for(var i=0;i<16;i++){var an=i/16*6.283,px=0.65+Math.cos(an)*0.42,pz=9.66+Math.sin(an)*0.34;SP(a0,0.075,0x8d8c83,px,0.17,pz,1,0.72,1)}
+ [[0.55,9.6],[0.8,9.75],[0.72,9.52]].forEach(function(p){var pd=new THREE.Mesh(new THREE.CircleGeometry(0.08,14),M(0x4aa24f));pd.rotation.x=-Math.PI/2;pd.position.set(p[0],0.225,p[1]);a0.add(pd);T3.pads.push(pd)});
  [0xe8742a,0xe8742a,0xf5f5f0,0xf2c14e,0xeeeeee].forEach(function(c){T3.fish.push(SP(a0,0.035,c,0.65,0.12,9.66,2.2,1,1))});
  CY(a0,0.12,0.1,0.25,0x9a7b5c,0.15,0.2,9.25);SP(a0,0.25,0x2f7d3a,0.15,0.85,9.25,0.6,1.8,0.6);CY(a0,0.12,0.1,0.25,0x9a7b5c,1.15,0.2,9.25);SP(a0,0.2,0x6aa84f,1.15,0.9,9.25,0.7,1.5,0.7);SP(a0,0.17,0x3f9a4a,0.65,1.0,9.12);
  BX(a0,0.55,0.8,0.55,0xf5f5f5,0.65,0.45,10.86);BX(a0,0.55,0.7,0.55,0xe9e9e9,0.65,1.2,10.86);
- [14,16.3].forEach(function(z){BX(a0,2.6,0.4,1.0,0x7a5a3a,1.5,0.25,z);BX(a0,2.4,0.05,0.8,0x3f2d1f,1.5,0.47,z);for(var j=0;j<4;j++)SP(a0,0.16,0x4f9a3c,0.7+j*0.55,0.62,z,1,1.2,1)});
+ [14,16.3,18.6].forEach(function(z){BX(a0,2.6,0.4,1.0,0x806344,1.5,0.25,z);BX(a0,2.4,0.05,0.8,0x423629,1.5,0.47,z);for(var j=0;j<4;j++)SP(a0,0.16,0x63814d,0.7+j*0.55,0.62,z,1,1.2,1)});
  BX(a0,0.6,0.7,0.6,0x8b6b43,3.7,0.4,14.5);BX(a0,1.2,0.9,1.0,0xb59a6a,3.4,0.5,22.3);BX(a0,1.4,0.08,1.2,0x5a4636,3.4,1.0,22.3);
  var run=new THREE.Mesh(new THREE.BoxGeometry(1.6,1.0,1.6),new THREE.MeshBasicMaterial({color:0x999999,wireframe:true}));run.position.set(1.9,0.55,22.3);a0.add(run);
  [[0.6,18],[3.7,20]].forEach(function(p){CY(g0,0.08,0.1,1.0,0x6b4a2f,p[0],0.6,p[1]);SP(g0,0.7,0x5f9a45,p[0],1.6,p[1],1,1.1,1)});
@@ -369,14 +406,14 @@ function init3D(){
  el.onpointerup=el.onpointercancel=function(e){delete P[e.pointerId];if(moved<6){var b=el.getBoundingClientRect();rc.setFromCamera(new THREE.Vector2((e.clientX-b.left)/b.width*2-1,-((e.clientY-b.top)/b.height)*2+1),T3.cam);var h=rc.intersectObjects(T3.meshes.filter(function(m){return m.parent.visible}));if(h.length)pickRoom(h[0].object.userData.k)}};
  el.onwheel=function(e){e.preventDefault();T3.d=Math.max(4,Math.min(80,T3.d*(1+e.deltaY*0.001)))};
  window.addEventListener("resize",function(){var bx=$("#c3d");if(!bx)return;var w=bx.clientWidth;if(!w)return;T3.r.setSize(w,bx.clientHeight);T3.cam.aspect=w/bx.clientHeight;T3.cam.updateProjectionMatrix()});
- setMode("now");setFloor("both");if(!window._tk){window._tk=1;requestAnimationFrame(animTick)}
+ setMode(houseMode);setFloor("both");if(!window._tk){window._tk=1;requestAnimationFrame(animTick)}
 }
 function animTick(ts){requestAnimationFrame(animTick);if(!T3.ready||tab!=="house")return;var t=ts/1000;
  if(T3.an){var k=Math.min(1,(performance.now()-T3.an.t0)/900),e=k<0.5?2*k*k:1-Math.pow(-2*k+2,2)/2,a=T3.an.f,b=T3.an.to;T3.th=a[0]+(b[0]-a[0])*e;T3.ph=a[1]+(b[1]-a[1])*e;T3.d=a[2]+(b[2]-a[2])*e;T3.tg.set(a[3]+(b[3]-a[3])*e,a[4]+(b[4]-a[4])*e,a[5]+(b[5]-a[5])*e);if(k>=1)T3.an=null}
- if(T3.mode=="after"){T3.fish.forEach(function(f,i){var an=t*(0.5+i*0.12)+i*1.7;f.position.set(0.65+Math.cos(an)*0.27,0.12,9.66+Math.sin(an)*0.22);f.rotation.y=-(an+1.5708)});T3.pond.material.opacity=0.8+0.07*Math.sin(t*2);T3.pads.forEach(function(p,i){p.position.y=0.17+0.004*Math.sin(t*1.5+i)})}
+ if(T3.mode=="after"){T3.fish.forEach(function(f,i){var an=t*(0.5+i*0.12)+i*1.7;f.position.set(0.65+Math.cos(an)*0.27,0.22,9.66+Math.sin(an)*0.22);f.rotation.y=-(an+1.5708)});T3.pond.material.opacity=0.78+0.08*Math.sin(t*2);T3.pads.forEach(function(p,i){p.position.y=0.225+0.004*Math.sin(t*1.5+i)})}
  cam3()}
 function glide(to){T3.an={t0:performance.now(),f:[T3.th,T3.ph,T3.d,T3.tg.x,T3.tg.y,T3.tg.z],to:to}}
-function setMode(m){if(!T3.ready)return;T3.mode=m;T3.n.forEach(function(v){v.visible=m=="now"});T3.a.forEach(function(v){v.visible=m=="after"})}
+function setMode(m){houseMode=m;updateModeButtons();if(cur)drawSheet(true);if(!T3.ready)return;T3.mode=m;T3.n.forEach(function(v){v.visible=m=="now"});T3.a.forEach(function(v){v.visible=m=="after"})}
 function toggleRoof(){if(!T3.ready)return;T3.roof.visible=!T3.roof.visible}
 function preset(n){if(!T3.ready)return;if(n=="front"){T3.roof.visible=true;setFloor("both");glide([0.3,1.2,26,2.2,2.2,3])}
  else if(n=="doll"){T3.roof.visible=false;setFloor("both");glide([0.55,0.95,46,2.2,1,9.5])}
@@ -385,14 +422,26 @@ function preset(n){if(!T3.ready)return;if(n=="front"){T3.roof.visible=true;setFl
 var _sr=selRoom;selRoom=function(k){if(!T3.ready)return;_sr(k);var m=RM[k],y=m.f&&T3.g[1].visible?T3.g[1].position.y:0;glide([T3.th,m.slab?1.0:0.95,m.slab?18:6+Math.max(m.w,m.d)*1.5,m.x+m.w/2,y+0.4,m.z+m.d/2])};
 const HOUSE_HTML = `<div class="card"><h2>3D house</h2><div class="sub">Drag to rotate, scroll or pinch to zoom, tap a room for details. Built from the agent floor plan, so sizes are approximate.</div>
 <div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn g" onclick="preset('front')">Front exterior</button><button class="btn g" onclick="preset('doll')">Dollhouse cutaway</button><button class="btn g" onclick="preset('cons')">Conservatory pond</button><button class="btn g" onclick="preset('top')">Top-down plan</button></div>
-<div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap"><button class="btn" onclick="setMode('now')">As it is now</button><button class="btn" onclick="setMode('after')">After our changes</button><button class="btn g" onclick="toggleRoof()">Roof on/off</button></div>
+<div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap"><button id="mode-now" class="btn mode-toggle" aria-pressed="true" onclick="setMode('now')">As it is now</button><button id="mode-after" class="btn mode-toggle" aria-pressed="false" onclick="setMode('after')">After our changes</button><button class="btn g" onclick="toggleRoof()">Roof on/off</button></div>
 <div id="c3d" style="height:440px;border-radius:12px;background:var(--line);touch-action:none;overflow:hidden;margin-top:10px"></div>
+<div id="mode-gallery" aria-live="polite"></div>
 <h2 style="margin-top:22px">Rooms: tap to add photos and notes</h2><div id="rbtns"></div><h2 style="margin-top:22px">Floor plan after our changes</h2><figure style="margin:0;cursor:zoom-in" onclick="zoom(PICS[12])"><img id="floorplan" alt="Updated floor plan after planned changes for Vickers Road" style="display:block;width:100%;max-height:620px;object-fit:contain;background:var(--soft);border-radius:8px"><figcaption class="sub">Updated plan showing the dining area and conservatory; tap to enlarge.</figcaption></figure><div id="rpanel"></div></div>`;
 function fillRooms(){const e=$("#rbtns");if(!e)return;e.innerHTML=Object.keys(RM).map(k=>{const r=(S.rooms||{})[k]||{},p=(r.photos||[])[0],src=p?purl(p):(k==="conservatory"?PICS[13]:PICS[ROOMPICS[k][0]]);return `<button class="rt" onclick="pickRoom('${k}')">${src?`<img src="${src}" alt="">`:""}<span>${esc(RM[k].n)}${r.fav?" ♥":""}</span><i>+</i></button>`}).join("")}
+function renderModeGallery(){
+ const e=$("#mode-gallery");if(!e)return;
+ if(houseMode==="now"){
+  const cards=Object.entries(ROOMPICS).flatMap(([k,ids])=>ids.map(n=>`<button class="rt" onclick="pickRoom('${k}')" aria-label="Open ${esc(RM[k].n)} details"><img src="${PICS[n]}" alt="${esc(RM[k].n)} as it is now"><span>${esc(RM[k].n)} · As it is now</span></button>`)).join("");
+  e.innerHTML=`<h3>Current property photos</h3><div class="sub">Select a photo to open its matching room details.</div><div id="mode-photo-grid">${cards}</div>`
+ }else{
+  const concepts=Object.entries(FINISHEDPICS).flatMap(([k,ids])=>ids.map(n=>`<figure class="mode-concept" style="margin:0;cursor:zoom-in" onclick="pickRoom('${k}')"><img src="${PICS[n]}" alt="${esc(RM[k].n)} proposed concept"><figcaption class="sub">${esc(RM[k].n)} · proposed concept</figcaption></figure>`)).join("");
+  e.innerHTML=`<h3>After our changes · proposed plan</h3><div class="sub">The floor plan and room plans show the intended design; concept images are not photographs of completed work.</div><div id="mode-photo-grid"><figure class="mode-concept" style="margin:0;cursor:zoom-in" onclick="zoom(PICS[12])"><img src="${PICS[12]}" alt="Master blueprint floor plan after proposed changes"><figcaption class="sub">Master Blueprint · proposed after-changes floor plan · click to enlarge</figcaption></figure>${concepts}</div>`
+ }
+}
+function updateModeButtons(){["now","after"].forEach(m=>{const b=$("#mode-"+m);if(b){const on=houseMode===m;b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on))}});renderModeGallery()}
 function updatePresence(){const e=$("#pres");if(e)e.textContent=online.length?"🟢 "+online.map(x=>x.split("@")[0]).join(", ")+" is online":"⚪ Partner offline"}
 function afterRender(){updatePresence();if(tab!=="house")return;const plan=$("#floorplan");if(plan)plan.src=PICS[12];const box=$("#c3d");
-  if(T3.ready){box.appendChild(T3.r.domElement);T3.r.setSize(box.clientWidth,box.clientHeight);T3.cam.aspect=box.clientWidth/box.clientHeight;T3.cam.updateProjectionMatrix();fillRooms()}
-  else setTimeout(()=>{init3D();fillRooms()},30)}
+  updateModeButtons();if(T3.ready){box.appendChild(T3.r.domElement);T3.r.setSize(box.clientWidth,box.clientHeight);T3.cam.aspect=box.clientWidth/box.clientHeight;T3.cam.updateProjectionMatrix();fillRooms()}
+  else setTimeout(()=>{init3D();fillRooms();updateModeButtons()},30)}
 
 /* ---------- room notes and photos (saved in the same app_state row and photos bucket) ---------- */
 const CONSERVATORY_NOTES = `CONSERVATORY PLAN
@@ -532,6 +581,8 @@ Keep the existing first-floor bedroom (12 ft 2 in × 9 ft 2 in).
 
 PLANT OPTION
 Alternative location for the 5 ft golden pothos: place on a bright dresser/plinth near the doorway and guide vines over the architrave with clear leaf clips; clip stems, not aerial roots, and keep the pot top in daylight.`,
+landing:`STAIRS & LANDING — RETAIN CLEAR ACCESS
+Keep the existing stair and landing route clear and unobstructed. The Master Blueprint does not specify structural changes or a dedicated plant for this circulation area; its 5 ft golden pothos is allocated to Bedroom 1 or Bedroom 2 instead.`,
 bed3:`FIRST-FLOOR FAMILY BATHROOM — CONVERTED FROM BEDROOM 3
 Room: 11 ft 6 in × 7 ft 10 in (3.50 m × 2.38 m). Plan a full-sized bath, separate walk-in shower, WC, vanity and humidistat extractor. The room sits above the kitchen/drainage stack; confirm route, capacity and rear exterior soil-pipe connection with a plumber before layout/build.
 
@@ -542,13 +593,13 @@ let cur=null;
 const room=k=>{S.rooms=S.rooms||{};const r=S.rooms[k]=S.rooms[k]||{};r.note=r.note||"";r.photos=r.photos||[];return r};
 function pickRoom(k){selRoom(k);cur=k;drawSheet(true);$("#sheet").classList.add("show","in");setTimeout(()=>$("#sheet").classList.remove("in"),500)}
 function closeRoom(){const key="room:"+cur;if(hasOwn(noteDrafts,key)||(pendingPhotos[key]||[]).length){toast("Save your room photos and notes before closing.");return}cur=null;$("#sheet").className="";fillRooms()}
-function drawSheet(force){if(!cur||(!force&&document.activeElement.id==="rn"))return;const r=room(cur),m=RM[cur];
+function drawSheet(force){if(!cur||(!force&&document.activeElement.id==="rn"))return;const r=room(cur),m=RM[cur],afterPics=FINISHEDPICS[cur]||[];
   $("#sbox").innerHTML=`<div class="row" style="margin:0"><h3 style="margin:0">${esc(m.n)}</h3><span><button class="heart ${r.fav?"on":""}" aria-label="Favourite" onclick="favRoom()">♥</button><button class="btn g" onclick="closeRoom()">Close</button></span></div><div class="sub">${esc(m.t)}</div>
-  ${ROOMPICS[cur].length?`<label>As it is now</label><div class="gal">${ROOMPICS[cur].map(n=>`<div class="ph"><img src="${PICS[n]}" alt="${esc(m.n)} now" onclick="zoom(this.src)"></div>`).join("")}</div>`:""}
-  ${(FINISHEDPICS[cur]||[]).length?`<label>Finished look inspiration</label><div class="gal">${FINISHEDPICS[cur].map(n=>`<div class="ph"><img src="${PICS[n]}" alt="${esc(m.n)} finished look" onclick="zoom(this.src)"></div>`).join("")}</div>`:""}
+  ${houseMode==="now"&&ROOMPICS[cur].length?`<label>As it is now · property photos</label><div class="gal">${ROOMPICS[cur].map(n=>`<div class="ph"><img src="${PICS[n]}" alt="${esc(m.n)} as it is now" onclick="zoom(this.src)"></div>`).join("")}</div>`:""}
+  ${houseMode==="after"?`<label>After our changes · proposed plan</label><div class="sub">${afterPics.length?"Concept image from the Master Blueprint; proposed, not completed.":"Room-specific proposal shown in the Master Blueprint below; this floor-plan image shows the overall proposed layout."}</div><div class="gal">${(afterPics.length?afterPics:[12]).map(n=>`<div class="ph"><img src="${PICS[n]}" alt="${esc(m.n)} proposed plan" onclick="zoom(this.src)"></div>`).join("")}</div>`:""}
   <label>Our photos</label><div class="sub">Photos and notes save to the cloud automatically a few seconds after you add them.</div><div class="gal" data-pending-key="room:${cur}">${r.photos.map((p,j)=>`<div class="ph"><img src="${esc(purl(p))}" alt="Our photo" onclick="zoom(this.src)"><button aria-label="Remove photo" onclick="delRoomPhoto(${j})">×</button></div>`).join("")}${renderPendingPhotos("room:"+cur)}<label class="add" id="addbox">+ Add photo<input type="file" accept="image/*" multiple hidden data-key="room:${cur}" onchange="queuePhotos(this.dataset.key,this)"></label></div>
   ${r.planV3?`<div class="plan-note"><label>Blueprint v3 · plan after changes</label><div class="sub">${esc(r.planV3)}</div></div>`:""}
-  ${r.planV4?`<div class="plan-note"><label>Master blueprint · ${esc(m.n)}</label><div class="sub">${esc(r.planV4)}</div></div>`:""}
+  ${r.planV4?`<div class="plan-note"><label>Master blueprint · plans and planting · ${esc(m.n)}</label><div class="sub">${esc(r.planV4)}</div></div>`:""}
   <label for="rn">Our notes <span id="saved" data-save-status="room:${cur}">✓ Saved</span></label><textarea id="rn" placeholder="Ideas, measurements, things to buy" data-note-key="room:${cur}" oninput="setNoteDraft(this.dataset.noteKey,this.value)">${esc(hasOwn(noteDrafts,"room:"+cur)?noteDrafts["room:"+cur]:r.note)}</textarea><div class="row"><button class="btn" onclick="saveSection('room:${cur}')">Save photos & notes</button></div>`}
 function typeRoom(v){setNoteDraft("room:"+cur,v)}
 function favRoom(){const r=room(cur);r.fav=!r.fav;if(r.fav)burst();note((r.fav?"Loved: ":"Unloved: ")+RM[cur].n);save();drawSheet(true)}
