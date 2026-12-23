@@ -700,11 +700,13 @@ function render(){
   const d = S.steps.filter(s => s.done).length, n = S.steps.length, p = n ? d / n : 0;
   const days = Math.max(0, Math.ceil((new Date(S.target + "T00:00:00") - new Date()) / 864e5) || 0);
   const title = "Malikram House";
+  const pics = S.props.flatMap(p => (p.photos || []).map(src => ({src:purl(src), addr:p.addr.split(",")[0], id:p.id}))).slice(0,8);
   $("#app").innerHTML = `<div class="top mono"><span>Our Home Journey</span><span id="pres"></span><span id="clock"></span><button class="btn" onclick="saveAll()">Save changes</button></div>
 <h1>${title.split(" ").map(w => `<span class="w"><i>${esc(w)}</i></span>`).join(" ")}</h1>
 <div class="intro">Every step, decision and journey<div class="sub">Signed in as ${esc(me)} · <a href="#" onclick="out();return false">Sign out</a></div></div>
 <div class="stats"><div><h2>Progress</h2><div class="num"><span data-n="${Math.round(p * 100)}">${Math.round(p * 100)}</span>%</div></div><div><h2>Steps done</h2><div class="num"><span data-n="${d}">${d}</span> / ${n}</div></div><div><h2>Days to go</h2><div class="num"><span data-n="${days}">${days}</span></div></div><div><h2>Target</h2><input type="date" aria-label="Target completion date" value="${esc(S.target)}" onchange="S.target=this.value;note('Target completion set to '+this.value);save();render()"></div></div>
 <div class="bar"><i style="width:${p * 100}%"></i></div>
+${pics.length ? `<h2 style="margin-top:34px">Selected rooms</h2><div class="work" style="margin-top:0">${pics.map((photo,i)=>`<figure class="tile rv" onclick="zoom(this.querySelector('img').src)"><div><img src="${esc(photo.src)}" alt="Photo ${i+1} of ${esc(photo.addr)}" loading="lazy"></div><figcaption class="mono">H ${String(i+1).padStart(2,"0")} · ${esc(photo.addr)}</figcaption></figure>`).join("")}</div>` : ""}
 <nav>${TABS.map(([k, l]) => `<button class="${tab == k ? "on" : ""}" onclick="tab='${k}';render()">${l}</button>`).join("")}</nav><section>${VIEWS[tab]()}</section>${tab=="budget"?RENOVATION_BUDGET_HTML:""}
 <footer class="mono"><span>Made by us, for our home</span><button class="link" onclick="scrollTo({top:0,behavior:'smooth'})">Back to top</button></footer>`;
   $("nav").scrollLeft = navX;
