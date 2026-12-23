@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Our Home Journey</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#e4572e"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Home Journey">
 <style>
 :root{--bg:#fff;--card:#fff;--ink:#111;--mute:#737373;--line:#e8e8e8;--accent:#e4572e;--ok:#1f9d63;--soft:#f5f5f4}
 @media (prefers-color-scheme:dark){:root{--bg:#0e0e0e;--card:#141414;--ink:#f2f2f2;--mute:#999;--line:#2a2a2a;--accent:#ff7a50;--ok:#4cc98c;--soft:#1a1a1a}}
@@ -543,7 +545,7 @@ async function saveAll(){
   else if(tab === "log" && $("#l-t")?.value.trim()) await addLog();
   const ok = await saveNow();tickBar();return ok;
 }
-document.body.insertAdjacentHTML("beforeend", '<div id="savebar" style="display:none"><span id="sbmsg"></span><button class="btn" onclick="saveAll()">Save changes</button></div>');
+document.body.insertAdjacentHTML("beforeend", '<div id="savebar" style="display:none"><span id="sbmsg"></span><span><button id="inst" class="btn g" style="display:none" onclick="installApp()">Install app</button> <button class="btn" onclick="saveAll()">Save changes</button></span></div>');
 let lastEdit = 0, lastTry = 0, lastDraftTry = 0, busyAuto = false, formSig = "{}", syncing = false;
 addEventListener("input", () => {lastEdit = Date.now()}, true);
 const _qp = queuePhotos;queuePhotos = function(k, i){_qp(k, i);lastEdit = Date.now()};
@@ -595,6 +597,71 @@ const _boot = boot;boot = async function(){
   if(keys.length || Object.keys(formVals()).length){render();keys.forEach(k => setSaveStatus(k, "Unsaved changes"));toast("Restored your unsaved changes.")}
   tickBar();
 };
+/* ---------- starter four: install, calendar, celebrations, ready-made emails ---------- */
+let deferredInstall = null;
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+addEventListener("beforeinstallprompt", e => {e.preventDefault();deferredInstall = e});
+setTimeout(() => {const b = $("#inst");if(b && !standalone) b.style.display = ""}, 1500);
+function installApp(){if(deferredInstall){deferredInstall.prompt();deferredInstall = null}else toast("On iPhone: tap the Share button, then Add to Home Screen. On Android: browser menu, then Install app.")}
+if("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+function addToCalendar(){
+  const ev = [], add = (d, t, n, alarm) => {if(/^\d{4}-\d{2}-\d{2}$/.test(d || "")) ev.push({d, t, n, alarm: alarm || 1})};
+  add(S.target, "Target completion: get the keys", "Target date from Our Home Journey", 7);
+  add("2027-02-17", "Mortgage decision in principle runs out", "Date taken from the decision in principle. Check the document and ask the adviser.", 14);
+  add("2027-01-15", "Tenants due to move out (approximate)", "Expected mid-January. Confirm the exact date with the agent.", 3);
+  S.steps.forEach(s => {if(s.date && !s.done) add(s.date, "Step: " + s.n, "From Our Home Journey")});
+  const fmt = d => d.replace(/-/g, ""), nxt = d => {const x = new Date(d + "T00:00:00Z");x.setUTCDate(x.getUTCDate() + 1);return x.toISOString().slice(0, 10).replace(/-/g, "")};
+  const esc2 = s => String(s).replace(/([,;\\])/g, "\\$1").replace(/\n/g, "\\n"), stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Our Home Journey//EN", "CALSCALE:GREGORIAN"];
+  ev.forEach((e, i) => lines.push("BEGIN:VEVENT", "UID:hj-" + i + "-" + fmt(e.d) + "@home-journey", "DTSTAMP:" + stamp, "DTSTART;VALUE=DATE:" + fmt(e.d), "DTEND;VALUE=DATE:" + nxt(e.d), "SUMMARY:" + esc2(e.t), "DESCRIPTION:" + esc2(e.n),
+    "BEGIN:VALARM", "TRIGGER:-P" + e.alarm + "D", "ACTION:DISPLAY", "DESCRIPTION:" + esc2(e.t), "END:VALARM", "END:VEVENT"));
+  lines.push("END:VCALENDAR");
+  const a = document.createElement("a");a.href = URL.createObjectURL(new Blob([lines.join("\r\n")], {type: "text/calendar"}));a.download = "home-journey.ics";a.click();
+  toast(ev.length + " dates ready. Open the file to add them to your calendar.");
+}
+
+document.body.insertAdjacentHTML("beforeend", '<div id="cele" onclick="this.style.display=\'none\'" style="display:none;position:fixed;inset:0;z-index:100;background:rgba(0,0,0,.55);align-items:center;justify-content:center;text-align:center;padding:24px"><div style="background:var(--card);color:var(--ink);padding:32px 28px;border-radius:20px;max-width:360px"><div id="cemo" style="font-size:3.2rem"></div><div id="ctxt" style="font-size:1.25rem;margin-top:8px"></div><div class="sub" style="margin-top:12px">Tap to close</div></div></div>');
+const MILESTONES = [[/offer accepted/i, "🎉", "Offer accepted! You have found your home."], [/mortgage application submitted/i, "📨", "Mortgage application sent. Fingers crossed!"], [/final mortgage approval/i, "✅", "Mortgage approved. Nearly there!"], [/survey/i, "🔍", "Survey done. No more surprises."], [/sign and exchange/i, "✍️", "Contracts exchanged. It is official!"], [/completion day/i, "🔑", "You have the keys. Welcome home!"], [/^move in/i, "🏡", "Home sweet home."]];
+function celebrate(emoji, text){
+  $("#cemo").textContent = emoji;$("#ctxt").textContent = text;$("#cele").style.display = "flex";
+  [0, 250, 600, 1000].forEach(t => setTimeout(burst, t));clearTimeout(celebrate.h);celebrate.h = setTimeout(() => $("#cele").style.display = "none", 5000);
+}
+const _tick = tick;tick = function(i, v){
+  _tick(i, v);if(!v) return;
+  if(S.steps.every(s => s.done)) return celebrate("🏆", "Every step is done. You did it!");
+  const m = MILESTONES.find(x => x[0].test(S.steps[i].n));if(m) celebrate(m[1], m[2]);
+};
+const _vj = VIEWS.journey;VIEWS.journey = () => {
+  const days = Math.ceil((new Date(S.target + "T00:00:00") - new Date()) / 864e5);
+  return `<div class="card"><div class="sub">Target completion</div><div class="big">${days > 0 ? "🔑 " + days + " days until the keys" : "🔑 Keys day is here"}</div><div class="row" style="justify-content:flex-start"><button class="btn g" onclick="addToCalendar()">📅 Add key dates to my calendar</button></div></div>` + _vj();
+};
+
+const mailCtx = () => {const m = S.mail || {}, p = S.props.find(x => /accepted/i.test(x.stat)) || S.props[0] || {};
+  return {names: m.names || "Abdulmalik Musa & Ikram Mohammed", phone: m.phone || "", addr: m.addr || p.addr || "the property", price: p.price ? S.b.cur + Math.round(p.price).toLocaleString() : ""}};
+const sig = c => c.names + (c.phone ? "\n" + c.phone : "");
+const MAILS = [
+ {title: "Agent: confirm Sold STC and tenant move-out", subject: c => "Sold STC and tenant move-out date: " + c.addr,
+  body: c => `Hello,\n\nThank you for accepting our offer${c.price ? " of " + c.price : ""} on ${c.addr}. Please could you:\n\n1. Confirm the property is marked Sold Subject to Contract and withdrawn from the market.\n2. Let us know when the Memorandum of Sale will be issued.\n3. Tell us the exact date the current tenants are leaving, so we can arrange a survey once the house is empty.\n\nThank you,\n${sig(c)}`},
+ {title: "Agent: access for the survey", subject: c => "Survey access once the tenants have left: " + c.addr,
+  body: c => `Hello,\n\nCould you let us know as soon as the tenants have handed back the keys for ${c.addr}? We would like our surveyor to visit while the rooms are empty, and then to have a short walk-through before exchange.\n\nPlease tell us the earliest dates you can arrange access.\n\nThank you,\n${sig(c)}`},
+ {title: "Solicitor: progress update", subject: c => "Progress update: purchase of " + c.addr,
+  body: c => `Hello,\n\nCould you give us a short update on our purchase of ${c.addr}? In particular:\n\n1. Have the searches been ordered, and when do you expect them back?\n2. Has the Lifetime ISA withdrawal request been started?\n3. Is there anything else you need from us?\n\nThank you,\n${sig(c)}`},
+ {title: "Adviser: postcode and self-employment date", subject: c => "Details you asked for: " + c.addr,
+  body: c => `Hello,\n\nHere are the details you asked for:\n\nFull postcode of the property: [add postcode]\nDate Ikram moved from the limited company to self-employed: [add date]\n\nCould you also confirm whether the Halifax application has been submitted, and what happens next?\n\nThank you,\n${sig(c)}`},
+ {title: "Adviser: valuation and mortgage offer timing", subject: c => "Valuation and mortgage offer timing: " + c.addr,
+  body: c => `Hello,\n\nCould you tell us:\n\n1. When the Halifax valuation is booked.\n2. When we should expect the mortgage offer.\n3. The rate, term and monthly payment on the product you recommend.\n\nWe would like the offer to land well before our target completion date.\n\nThank you,\n${sig(c)}`},
+ {title: "Surveyor: RICS Level 2 quote", subject: c => "Quote request: RICS Level 2 Homebuyer Survey, " + c.addr,
+  body: c => `Hello,\n\nWe are buying ${c.addr}, a freehold three-bedroom terraced house. Please could you quote for a RICS Level 2 Homebuyer Survey and tell us your earliest availability?\n\nThe house is tenanted at the moment and should be empty from around mid-January 2027.\n\nThank you,\n${sig(c)}`}
+];
+function setMail(k, v){(S.mail = S.mail || {})[k] = v;save();render()}
+async function copyMail(i){const c = mailCtx(), t = "Subject: " + MAILS[i].subject(c) + "\n\n" + MAILS[i].body(c);
+  try{await navigator.clipboard.writeText(t)}catch{const a = document.createElement("textarea");a.value = t;document.body.appendChild(a);a.select();document.execCommand("copy");a.remove()}toast("Copied. Paste it into your email.")}
+function openMail(i){const c = mailCtx();location.href = "mailto:?subject=" + encodeURIComponent(MAILS[i].subject(c)) + "&body=" + encodeURIComponent(MAILS[i].body(c))}
+VIEWS.emails = () => {const c = mailCtx();
+  return `<div class="card"><h2>Your details for the emails</h2><div class="grid"><div><label>Names</label><input value="${esc(c.names)}" onchange="setMail('names',this.value)"></div><div><label>Phone (optional)</label><input value="${esc(c.phone)}" onchange="setMail('phone',this.value)"></div><div><label>Property</label><input value="${esc(c.addr)}" onchange="setMail('addr',this.value)"></div></div></div>` +
+  MAILS.map((m, i) => `<div class="card"><b>${esc(m.title)}</b><div class="sub">Subject: ${esc(m.subject(c))}</div><pre style="white-space:pre-wrap;font:inherit;background:var(--soft);padding:12px;border-radius:8px;margin:10px 0">${esc(m.body(c))}</pre><div class="row" style="justify-content:flex-start"><button class="btn" onclick="copyMail(${i})">Copy</button><button class="btn g" onclick="openMail(${i})">Open in email app</button></div></div>`).join("")};
+TABS.push(["emails", "✉️ Emails"]);
 boot();
 </script>
 </body>
