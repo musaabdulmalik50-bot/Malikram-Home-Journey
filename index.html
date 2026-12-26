@@ -6,6 +6,7 @@
 <title>Our Home Journey</title>
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#e4572e"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Home Journey">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#fff;--card:#fff;--ink:#111;--mute:#737373;--line:#e8e8e8;--accent:#e4572e;--ok:#1f9d63;--soft:#f5f5f4}
 @media (prefers-color-scheme:dark){:root{--bg:#0e0e0e;--card:#141414;--ink:#f2f2f2;--mute:#999;--line:#2a2a2a;--accent:#ff7a50;--ok:#4cc98c;--soft:#1a1a1a}}
@@ -87,6 +88,26 @@ footer{display:flex;justify-content:space-between;margin-top:40px;color:var(--mu
 #savebar{position:fixed;left:0;right:0;bottom:0;z-index:70;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 18px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);font-size:.86rem}
 #savebar.dirty{border-top-color:var(--accent)}#sbmsg{color:var(--ok)}#savebar.dirty #sbmsg{color:var(--accent)}
 main{padding-bottom:120px!important}#toast{bottom:calc(76px + env(safe-area-inset-bottom))!important}
+/* Victorian heritage theme */
+:root{--bg:#f7f0e1;--card:#fffaf0;--ink:#1f3a2e;--mute:#6d6255;--line:#d9c7a0;--accent:#7a1f2b;--ok:#2f6b4a;--soft:#efe4cc;--brass:#a9812f;--navy:#1f3356}
+@media (prefers-color-scheme:dark){:root{--bg:#14201b;--card:#1b2a24;--ink:#f3e9d2;--mute:#b9ad93;--line:#4a4a36;--accent:#e58a7c;--ok:#7fc79a;--soft:#22332b;--brass:#d6ad55;--navy:#9db4dd}}
+h1,h3,.num,.big,.tl b{font-family:"Playfair Display",Georgia,serif;letter-spacing:0}h1{color:var(--accent)}h2{color:var(--brass)}
+body::before{content:"";display:block;height:30px;border-bottom:6px solid #a4472f;background:repeating-linear-gradient(90deg,transparent 0 38px,#8c6a35 38px 40px),repeating-linear-gradient(#c99b55 0 13px,#8c6a35 13px 15px)}
+body::after{content:"";display:block;height:28px;margin-bottom:130px;background:repeating-conic-gradient(#8e2f27 0 25%,#1c1c1c 0 50%) 0 0/28px 28px}
+section .card{background:var(--card);border:1px solid var(--line);border-top:4px double var(--brass);border-radius:6px;padding:18px;margin:14px 0}
+body:not([data-tab=home]) :is(.stats,.bar,.intro){display:none}
+.btn{background:var(--navy);border-color:var(--navy);color:var(--bg)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tl{padding:18px;border-radius:10px;color:#fff8e8;background:#1f4a38}.tl.t2{background:#7a1f2b}.tl b{display:block;font-size:2rem}
+.stage .step{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.stage .n{flex:1 1 60%}.stage .done .n{text-decoration:line-through;opacity:.6}.od{color:var(--accent);font-size:.75rem}
+.chk{display:flex;gap:10px;align-items:center;padding:7px 0}.chk span{flex:1}.chk input[type=number]{width:90px}.chk input[type=checkbox]{width:auto}
+.season{border-left:8px solid #2f6b4a!important}.s1{border-left-color:#a9812f!important}.s2{border-left-color:#8468b0!important}.s3{border-left-color:#1f3356!important}.s4{border-left-color:#a4472f!important}
+.cmp{position:relative;height:280px}.cmp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}#bf{clip-path:inset(0 50% 0 0)}
+#find{max-width:900px;margin:10px auto;padding:0 16px}#find input{width:100%;box-sizing:border-box;border-radius:999px;padding:10px 16px;border:1px solid var(--brass);background:var(--card);color:var(--ink)}#hits button{display:block;width:100%;text-align:left;padding:10px;border:0;border-bottom:1px solid var(--line);background:var(--card);color:var(--ink)}
+.pg{animation:pg .4s}@keyframes pg{from{opacity:0;transform:translateY(8px)}}
+@media(max-width:700px){nav{position:fixed;left:0;right:0;top:auto;bottom:calc(58px + env(safe-area-inset-bottom));margin:0;gap:0;justify-content:space-around;background:var(--card);border-top:2px solid var(--brass);z-index:55}nav button{font-size:.72rem;padding:9px 2px}#toast{bottom:130px}}
+.stats>div:nth-child(-n+3),.bar{display:none}
+@media(max-width:700px){nav{bottom:0;padding-bottom:env(safe-area-inset-bottom)}#savebar{bottom:calc(46px + env(safe-area-inset-bottom));padding:6px 14px}#savebar:not(.dirty){display:none!important}#inst{display:none!important}}
 </style>
 </head>
 <body>
@@ -751,6 +772,56 @@ async function pullCloud(){
 document.addEventListener("visibilitychange", () => {if(!document.hidden) pullCloud()});
 addEventListener("online", pullCloud);addEventListener("focus", pullCloud);
 setInterval(pullCloud, 4000);
+/* ---------- home, five sections, search, stages, shopping, garden ---------- */
+const $q=s=>document.querySelectorAll(s),today=()=>new Date().toISOString().slice(0,10);
+const GROUPS=[["🏠","Home",["home"]],["🧭","Journey",["journey","props"]],["🏡","Our House",["house","garden"]],["💷","Money",["budget"]],["📜","Papers",["log","emails"]]];
+const LABEL={journey:"Checklist",props:"Properties",house:"Rooms & 3D",garden:"Garden calendar",log:"History",emails:"Emails"};
+TABS.length=0;TABS.push(["home","🏠 Home"],["journey","🧭 Journey"],["house","🏡 Our House"],["budget","💷 Money"],["log","📜 Papers"]);tab="home";
+const WHO=["","Abdulmalik","Ikram","Both","Solicitor","Adviser","Agent"];
+const STAGES=[["Offer",/budget|credit|pre-approval|must-have|agent$|viewing|shortlist|offer|memorandum/i],["Mortgage",/mortgage|adviser|valuation|lifetime|isa/i],["Legal",/solicitor|search|contract|exchange|enquir|deed|legal|completion/i],["Survey",/survey/i],["Move",/move|key|remov|utilit|council|insur|address|tenant/i],["Renovate & other",/./]];
+const stageOf=s=>{if(/memorandum|offer/i.test(s.n))return 0;if(/survey/i.test(s.n))return 3;if(/solicitor|exchange|completion/i.test(s.n))return 2;if(/mortgage|adviser/i.test(s.n))return 1;return STAGES.findIndex(x=>x[1].test(s.n))};
+const late=s=>!s.done&&s.date&&s.date<today();
+function stepRow(s,i){return `<div class="step ${s.done?"done":""} ${late(s)?"late":""}"><input type="checkbox" aria-label="Done" ${s.done?"checked":""} onchange="tick(${i},this.checked)"><span class="n">${esc(s.n)}${late(s)?' <b class="od">Overdue</b>':""}</span><input type="date" value="${esc(s.date)}" onchange="S.steps[${i}].date=this.value;save();pend=true"><select aria-label="Who" onchange="S.steps[${i}].who=this.value;save()">${WHO.map(w=>`<option value="${w}" ${(s.who||"")===w?"selected":""}>${w||"Who?"}</option>`).join("")}</select><button class="link" aria-label="Delete step" onclick="delStep(${i})">×</button></div>`}
+VIEWS.journey=()=>STAGES.map(([name],g)=>{const list=S.steps.map((s,i)=>[s,i]).filter(([s])=>stageOf(s)===g);return list.length?`<div class="card stage"><h2>${name} · ${list.filter(x=>x[0].done).length}/${list.length}</h2>${list.map(x=>stepRow(...x)).join("")}</div>`:""}).join("")+`<div class="card"><input id="ns" placeholder="Add a step"><button class="btn" onclick="addStep()">Add step</button> <button class="btn g" onclick="addToCalendar()">Add dates to calendar</button></div>`;
+const owed=()=>Math.max(0,(+S.b.dep||0)+S.costs.reduce((a,c)=>a+(c.paid?0:+c.a||0),0));
+VIEWS.home=()=>{const next=S.steps.filter(s=>!s.done).sort((a,b)=>(a.date||"9999").localeCompare(b.date||"9999")).slice(0,3),days=Math.max(0,Math.ceil((new Date(S.target)-new Date())/864e5)||0);
+ return `<div class="tiles"><div class="tl t1"><b>${days}</b>days until the keys</div><div class="tl t2"><b>${money(owed())}</b>still needed (deposit + unpaid costs)</div></div>
+ <div class="card"><h2>Next three steps</h2>${next.map(s=>`<p>${late(s)?"⚠️":"▫️"} ${esc(s.n)}<span class="sub"> ${esc(s.date)} ${esc(s.who||"")}</span></p>`).join("")||"<p>All done.</p>"}<button class="btn" onclick="go('journey')">Open checklist</button></div>
+ <div class="card"><h2>Latest changes</h2>${S.log.slice(0,5).map(l=>`<p>${esc(l.t)}<span class="sub"> · ${esc(String(l.by).split("@")[0])}, ${new Date(l.d).toLocaleDateString("en-GB")}</span></p>`).join("")}</div>`};
+const _bv=VIEWS.budget;VIEWS.budget=()=>_bv()+`<div class="card"><h2>Tick what's paid</h2>${S.costs.map((c,i)=>`<label class="chk"><input type="checkbox" ${c.paid?"checked":""} onchange="S.costs[${i}].paid=this.checked;save();render()"> ${esc(c.n)} · ${money(+c.a||0)}</label>`).join("")}</div>`;
+const CAL=[["December – January","Plant the daffodil bulbs. Fargesia outside if the soil isn't frozen. Keep palms, tree fern and houseplants indoors."],["February – March","Plant spring garlic. Dig and fill the front trench and fit the wall wires."],["April – May","Plant lavender, star jasmine and the fan palm. Sow coriander and caraway. Move the date palms out, and the tree fern after the last frost."],["After building work","Dig the pond. Cycle it in weeks 1–3; shrimp and minnows in week 4, medaka in week 6, once ammonia and nitrite read 0."],["Autumn","Bring the warm spice pots and tender plants indoors."]];
+VIEWS.garden=()=>CAL.map(([m,t],i)=>`<div class="card season s${i}"><h2>${m}</h2><p>${t}</p></div>`).join("");
+const SHOP={front:["15 English lavenders","Star Jasmine","Wire trellis kit","Topsoil","Grit and pea shingle","Terracotta pot"],reception:["Madagascar Jasmine","Bay window bench"],kitchen:["Scented geranium","Spice pots"],shower:["French doors","Lintel","Floor insulation"],conservatory:["Rooflight","PIR boards","Humidistat fan","EPDM liner and fleece","Slate tiles","Boulders and cobbles","OASE filter","Pond light","Aquatic plants","Fish and shrimp","Water test kit","Kentia Palm","Umbrella Papyrus","Boston Fern"],laundry:["Washer and dryer"],garden:["3 trellis planters","Compost","Willow arch","Bird bath and feeder","PawHut coop","Roofed run and mesh","3 Silkie hens","Water butt","Festoon lights"],bed1:["Leaf clips"],bed3:["Bath","Shower","Toilet","Basin","Extractor fan","Hoya"]};
+let RT="now";
+function roomTab(t){RT=t;if(t==="now"&&MODE!=="now")pickMode("now");else if(t==="plan"&&MODE!=="after")pickMode("after");else drawSheet(true)}
+function buy(i,on){const k=cur,item=SHOP[k][i],n=k+": "+item,price=+($("#pr"+i).value)||0,r=room(k);r.bought=r.bought||{};r.bought[item]=on;S.costs=S.costs.filter(c=>c.n!==n);if(on)S.costs.push({n,a:price,paid:true});note((on?"Bought: ":"Unticked: ")+item);save();drawSheet(true)}
+drawSheet=function(force){if(!cur||(!force&&["rn"].includes(document.activeElement.id)))return;const r=room(cur),m=RM[cur],a=MODE==="after",field=a?"afterPhotos":"photos",key=(a?"after":"room")+":"+cur;
+ const pics=l=>`<div class="gal">${(l||[]).map(s=>`<div class="ph"><img src="${esc(s)}" alt="${esc(m.n)}" onclick="zoom(this.src)"></div>`).join("")}</div>`;
+ const before=ROOMPICS[cur].map(n=>PICS[n]).concat((r.photos||[]).map(purl)),after=(FINISHEDPICS[cur]||[]).map(n=>PICS[n]).concat((r.afterPhotos||[]).map(purl));
+ const notes=`<label for="rn">Our notes <span id="saved" data-save-status="room:${cur}"></span></label><textarea id="rn" data-note-key="room:${cur}" oninput="setNoteDraft(this.dataset.noteKey,this.value)">${esc(hasOwn(noteDrafts,"room:"+cur)?noteDrafts["room:"+cur]:r.note)}</textarea><button class="btn" onclick="saveSection('room:${cur}')">Save notes</button>`;
+ const body={now:pics(ROOMPICS[cur].map(n=>PICS[n]))+notes,
+ plan:pics((FINISHEDPICS[cur]||[]).map(n=>PICS[n]))+`<p style="white-space:pre-line">${esc(BP[cur])}</p>`+notes,
+ shop:(SHOP[cur]||[]).map((x,i)=>{const c=S.costs.find(c=>c.n===cur+": "+x);return `<div class="chk"><input type="checkbox" aria-label="Bought ${x}" ${(r.bought||{})[x]?"checked":""} onchange="buy(${i},this.checked)"><span>${x}</span><input id="pr${i}" type="number" min="0" placeholder="£" value="${c?c.a:""}" ${c?"disabled":""}></div>`}).join("")||"<p>Nothing to buy for this room.</p>",
+ photos:`<p class="sub">${a?"Ideas for after":"How it looks now"}</p><div class="gal" data-pending-key="${key}">${(r[field]||[]).map((p,j)=>`<div class="ph"><img src="${esc(purl(p))}" alt="Our photo" onclick="zoom(this.src)"><button aria-label="Remove photo" onclick="delRoomPhoto(${j})">×</button></div>`).join("")}${renderPendingPhotos(key)}<label class="add">+ Add photo<input type="file" accept="image/*" multiple hidden data-key="${key}" onchange="queuePhotos(this.dataset.key,this)"></label></div>`,
+ compare:before[0]&&after[0]?`<div class="cmp"><img src="${esc(after[0])}" alt="After"><img id="bf" src="${esc(before[0])}" alt="Before"></div><input type="range" aria-label="Before and after" value="50" oninput="$('#bf').style.clipPath='inset(0 '+(100-this.value)+'% 0 0)'">`:""};
+ if(!body[RT])RT="now";
+ $("#sbox").innerHTML=`<div class="row" style="margin:0"><h3>${esc(m.n)}</h3><span><button class="heart ${r.fav?"on":""}" aria-label="Favourite" onclick="favRoom()">♥</button><button class="btn g" onclick="closeRoom()">Close</button></span></div><div class="chips">${[["now","Now"],["plan","Plan"],["shop","Shopping"],["photos","Photos"],["compare","Compare"]].filter(t=>body[t[0]]).map(([k,l])=>`<button class="btn g ${RT===k?"on":""}" onclick="roomTab('${k}')">${l}</button>`).join("")}</div>${body[RT]}`;restoreForms()};
+const _pick=pickRoom;pickRoom=function(k){RT=MODE==="after"?"plan":"now";_pick(k)};
+function go(t){tab=t;render();scrollTo({top:0})}
+document.querySelector("#app").insertAdjacentHTML("beforebegin",'<div id="find" hidden><input type="search" aria-label="Search" placeholder="Search rooms, notes, plants, costs…" oninput="find(this.value)"><div id="hits"></div></div>');
+let HITS=[];
+function find(q){q=q.trim().toLowerCase();HITS=[];const add=(label,text,fn)=>{if(q&&(label+" "+text).toLowerCase().includes(q))HITS.push([label,fn])};
+ for(const k in RM){const r=(S.rooms||{})[k]||{};add(RM[k].n,[BP[k],r.note,...(SHOP[k]||[])].join(" "),()=>{go("house");setTimeout(()=>pickRoom(k),80)})}
+ S.steps.forEach(s=>add(s.n,s.who||"",()=>go("journey")));S.costs.forEach(c=>add(c.n,"cost",()=>go("budget")));S.props.forEach(p=>add(p.addr,p.notes||"",()=>{go("props");openProp(p.id)}));
+ $("#hits").innerHTML=HITS.slice(0,8).map((h,i)=>`<button onclick="openHit(${i})">${esc(h[0])}</button>`).join("")||(q?"<p>Nothing found.</p>":"")}
+function openHit(i){const f=HITS[i][1];$("#find input").value="";$("#hits").innerHTML="";f()}
+let lastTab="",seen=new Date().toISOString();
+const _r2=render;render=function(){if(!S)return;_r2();document.body.dataset.tab=tab;$("#find").hidden=false;
+ const g=GROUPS.findIndex(x=>x[2].includes(tab));$q("nav button").forEach((b,i)=>b.className=i===g?"on":"");
+ const subs=GROUPS[g][2];if(subs.length>1)$("section").insertAdjacentHTML("afterbegin",`<div class="chips">${subs.map(t=>`<button class="btn g ${t===tab?"on":""}" onclick="go('${t}')">${LABEL[t]}</button>`).join("")}</div>`);
+ if(tab!==lastTab){$("section").classList.add("pg");lastTab=tab}
+ const l=S.log[0];if(l&&l.d>seen&&l.by!==me){seen=l.d;toast("Updated just now by "+String(l.by).split("@")[0])}};
+
 boot();
 </script>
 </body>
