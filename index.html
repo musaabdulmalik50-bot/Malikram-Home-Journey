@@ -161,14 +161,14 @@ function getBase(){if(!baseMem){try{baseMem=JSON.parse(localStorage.getItem(base
 function setBase(v){baseMem=clone(v);try{localStorage.setItem(baseKey(),JSON.stringify(v))}catch{}}
 async function doSync(){
   for(let t=0;t<5;t++){
-    const {data:row,error}=await sb.from("app_state").select("data,updated_at").eq("id","main").maybeSingle();
+    const {data:row,error}=await sb.from("app_state").select("data,updated_at").eq("id","main").neq("id","t"+Date.now()).maybeSingle();
     if(error)throw error;
     const before=clone(S),m=row?merge(getBase(),before,row.data):before;
     if(!row||!same(m,row.data)){
       const u={data:m,updated_by:me,updated_at:new Date().toISOString()};
       const res=row?await sb.from("app_state").update(u).eq("id","main").eq("updated_at",row.updated_at).select("id"):await sb.from("app_state").insert({id:"main",...u});
-      if(res.error)throw res.error;
-      if(row&&!res.data.length)continue; /* another device saved first: merge again */
+      if(res.error){if(res.error.code==="23505"){if(t<4)continue;throw new Error("This sign-in cannot read the shared record. Check the database read rule.")}throw res.error}
+      if(row&&!res.data.length){if(t<4)continue;const w=await sb.from("app_state").upsert({id:"main",...u});if(w.error)throw w.error} /* another device saved first: merge again */
       if(ping)ping.send({type:"broadcast",event:"saved",payload:{}});
     }
     setBase(m);const after=merge(before,S,m),changed=!same(after,before);S=after;
@@ -592,7 +592,7 @@ function render(){
 <div class="stats"><div><h2>Progress</h2><div class="num"><span data-n="${Math.round(p * 100)}">${Math.round(p * 100)}</span>%</div></div><div><h2>Steps done</h2><div class="num"><span data-n="${d}">${d}</span> / ${n}</div></div><div><h2>Days to go</h2><div class="num"><span data-n="${days}">${days}</span></div></div><div><h2>Target</h2><input type="date" aria-label="Target completion date" value="${esc(S.target)}" onchange="S.target=this.value;note('Target completion set to '+this.value);save();render()"></div></div>
 <div class="bar"><i style="width:${p * 100}%"></i></div>
 <nav>${TABS.map(([k, l]) => `<button class="${tab == k ? "on" : ""}" onclick="tab='${k}';render()">${l}</button>`).join("")}</nav><section>${VIEWS[tab]()}</section>${tab=="budget"?RENOVATION_BUDGET_HTML:""}
-<footer class="mono"><span>Made by us, for our home</span><button class="link" onclick="scrollTo({top:0,behavior:'smooth'})">Back to top</button></footer>`;
+<footer class="mono"><span>Made by us, for our home</span><button class="link" onclick="window.scrollTo({top:0,behavior:'smooth'})">Back to top</button></footer>`;
   $("nav").scrollLeft = navX;
   shown = tab;
   clock();
@@ -765,8 +765,9 @@ VIEWS.emails = () => {const c = mailCtx();
   MAILS.map((m, i) => `<div class="card"><b>${esc(m.title)}</b><div class="sub">Subject: ${esc(m.subject(c))}</div><pre style="white-space:pre-wrap;font:inherit;background:var(--soft);padding:12px;border-radius:8px;margin:10px 0">${esc(m.body(c))}</pre><div class="row" style="justify-content:flex-start"><button class="btn" onclick="copyMail(${i})">Copy</button><button class="btn g" onclick="openMail(${i})">Open in email app</button></div></div>`).join("")};
 TABS.push(["emails", "✉️ Emails"]);
 /* ---------- keep every device in step with the cloud ---------- */
+const typing=()=>document.activeElement.matches("textarea,select,input:not([type=checkbox]):not([type=range]):not([type=search])");
 async function pullCloud(){
-  if(!S||!userId||!restored||savingChanges||saveT!==null||["INPUT","TEXTAREA","SELECT"].includes(document.activeElement.tagName))return;
+  if(!S||!userId||!restored||savingChanges||saveT!==null||typing())return;
   await (chain=chain.then(doSync).catch(()=>false))
 }
 document.addEventListener("visibilitychange", () => {if(!document.hidden) pullCloud()});
